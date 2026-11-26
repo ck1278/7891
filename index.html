@@ -1,0 +1,2097 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安全，是证明出来的 · 小鹏汇天 X3-F 系统安全分析（作业二）</title>
+<meta name="description" content="小鹏汇天 X3-F 的全方位安全分析：FHA、STPA、FTA、安全架构、测试验证与运行安全论证。课程作业 02。">
+<meta name="author" content="迟凯">
+<meta name="theme-color" content="#0c2636">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230c2636'/%3E%3Ctext x='32' y='42' font-size='26' font-family='monospace' fill='%23f5f2ea' text-anchor='middle'%3EX3%3C/text%3E%3C/svg%3E">
+<style>
+/* ============================================================
+   Design system
+   ============================================================ */
+:root{
+  --paper:#f4f1e9;
+  --paper-2:#fbf9f4;
+  --paper-3:#eee9dd;
+  --ink:#17222b;
+  --ink-2:#3b4a56;
+  --muted:#6f7e89;
+  --line:#dcd5c6;
+  --line-2:#c7bda9;
+  --navy:#0c2636;
+  --navy-2:#12384c;
+  --teal:#0e6b6b;
+  --teal-2:#2a9d8f;
+  --amber:#b9772b;
+  --red:#a83a2f;
+  --blue:#2d5f8a;
+  --green:#3f7d5a;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  --shadow:0 20px 60px rgba(12,38,54,.09);
+  --shadow-sm:0 6px 20px rgba(12,38,54,.07);
+  --wrap:1180px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:92px}
+body{
+  margin:0;color:var(--ink);font:400 17px/1.9 var(--sans);
+  background:
+    radial-gradient(1100px 620px at 88% -8%,rgba(42,157,143,.09),transparent 62%),
+    radial-gradient(900px 520px at -8% 18%,rgba(185,119,43,.07),transparent 60%),
+    var(--paper);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+::selection{background:rgba(42,157,143,.22)}
+a{color:var(--teal);text-decoration:none;border-bottom:1px solid rgba(14,107,107,.28)}
+a:hover{color:var(--navy);border-bottom-color:var(--navy)}
+img{max-width:100%;display:block}
+p{margin:0 0 1.05em}
+strong{font-weight:650;color:var(--ink)}
+em{font-style:normal}
+sup{font-size:.66em;line-height:0;vertical-align:super}
+.wrap{width:min(var(--wrap),calc(100% - 56px));margin:0 auto}
+.wide{width:min(1320px,calc(100% - 40px));margin:0 auto}
+.skip{position:absolute;left:-9999px;top:0;background:var(--navy);color:#fff;padding:12px 18px;z-index:999}
+.skip:focus{left:12px;top:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- top bar ---------- */
+.topbar{
+  position:fixed;inset:0 0 auto 0;z-index:80;height:64px;
+  display:flex;align-items:center;justify-content:space-between;gap:24px;
+  padding:0 30px;color:#f6f1e7;
+  background:linear-gradient(180deg,rgba(8,26,37,.92),rgba(8,26,37,.72));
+  backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.09);
+}
+.brand{display:flex;align-items:center;gap:12px;border:0;color:#f6f1e7;min-width:0}
+.brand-mark{font:600 13px/1 var(--mono);letter-spacing:.14em;border:1px solid rgba(255,255,255,.4);padding:7px 8px;white-space:nowrap}
+.brand-text{font-size:13px;letter-spacing:.06em;color:rgba(246,241,231,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topnav{display:flex;align-items:center;gap:26px;font-size:13px;letter-spacing:.08em}
+.topnav a{color:rgba(246,241,231,.78);border:0;padding:6px 0;position:relative}
+.topnav a::after{content:"";position:absolute;left:0;bottom:0;height:1px;width:0;background:var(--teal-2);transition:width .25s}
+.topnav a:hover{color:#fff}
+.topnav a:hover::after{width:100%}
+.progress{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:transparent}
+.progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal-2),#e8b563)}
+
+/* ---------- hero ---------- */
+.hero{position:relative;min-height:100svh;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;background:var(--navy);isolation:isolate}
+.hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 76%;z-index:-3;filter:saturate(.92) contrast(1.03)}
+.hero-shade{position:absolute;inset:0;z-index:-2;background:
+  linear-gradient(180deg,rgba(6,21,30,.97) 0%,rgba(6,21,30,.93) 29%,rgba(6,21,30,.42) 48%,rgba(6,21,30,.64) 70%,rgba(6,21,30,.97) 100%),
+  linear-gradient(90deg,rgba(6,21,30,.78) 0%,rgba(6,21,30,.14) 58%,rgba(6,21,30,.5) 100%);}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
+  background-size:88px 88px;
+  mask-image:linear-gradient(180deg,transparent 0%,#000 45%,transparent 100%);}
+.hero-inner{padding:132px 0 0;color:#f7f2e8}
+.kicker{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font:500 12px/1.4 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:rgba(247,242,232,.72);margin-bottom:26px}
+.kicker .dot{width:5px;height:5px;background:var(--teal-2);border-radius:50%;display:inline-block}
+.kicker .sep{width:28px;height:1px;background:rgba(247,242,232,.35)}
+.hero h1{font:600 clamp(46px,8.4vw,104px)/1.08 var(--serif);letter-spacing:-.03em;margin:0 0 22px;max-width:12em;text-wrap:balance}
+.hero h1 .accent{color:#e8b563;position:relative;white-space:nowrap;display:inline-block}
+.hero h1 .accent::after{content:"";position:absolute;left:0;right:0;bottom:-.12em;height:.055em;background:linear-gradient(90deg,#e8b563,rgba(232,181,99,0))}
+.hero-sub{max-width:790px;font-size:clamp(18px,2.15vw,25px);line-height:1.62;color:rgba(247,242,232,.92);margin:0 0 10px;font-weight:400}
+.hero-en{max-width:820px;font:400 13px/1.7 var(--mono);letter-spacing:.06em;color:rgba(247,242,232,.55);margin:0 0 38px}
+.hero-meta{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;font-size:12.5px;letter-spacing:.05em;color:rgba(247,242,232,.7);padding-bottom:46px}
+.hero-meta b{color:#fff;font-weight:550}
+.hero-meta .pill{border:1px solid rgba(255,255,255,.28);padding:5px 9px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase}
+.hero-stats{
+  position:relative;border-top:1px solid rgba(255,255,255,.16);
+  background:linear-gradient(180deg,rgba(6,21,30,.4),rgba(6,21,30,.82));backdrop-filter:blur(5px);
+}
+.hero-stats .wrap{display:grid;grid-template-columns:repeat(6,1fr);gap:0}
+.hstat{padding:20px 18px 22px;border-left:1px solid rgba(255,255,255,.13);color:#f7f2e8}
+.hstat:first-child{border-left:0;padding-left:0}
+.hstat b{display:block;font:600 clamp(24px,2.8vw,34px)/1.1 var(--serif);color:#fff;letter-spacing:-.02em}
+.hstat b span{font-size:.52em;font-family:var(--sans);font-weight:500;color:rgba(255,255,255,.66);margin-left:3px}
+.hstat small{display:block;font-size:11px;letter-spacing:.08em;color:rgba(247,242,232,.58);margin-top:7px}
+
+/* ---------- shared ---------- */
+.section{padding:86px 0;border-top:1px solid var(--line);position:relative}
+.section.tight{padding:64px 0}
+.section.dark{background:var(--navy);color:#f5f0e5;border-top:0}
+.section.dark .muted,.section.dark .sec-en{color:rgba(245,240,229,.5)}
+.section.dark a{color:#9fd7cc;border-bottom-color:rgba(159,215,204,.35)}
+.section.dark a:hover{color:#fff;border-bottom-color:#fff}
+.sec-head{margin-bottom:38px;max-width:920px}
+.sec-num{display:flex;align-items:center;gap:12px;font:600 11.5px/1 var(--mono);letter-spacing:.2em;color:var(--teal);text-transform:uppercase;margin-bottom:16px}
+.sec-num::before{content:"";width:26px;height:1px;background:var(--teal)}
+.section.dark .sec-num{color:#8ac9bd}
+.section.dark .sec-num::before{background:#8ac9bd}
+h2{font:600 clamp(30px,3.6vw,46px)/1.28 var(--serif);letter-spacing:-.015em;margin:0 0 8px;text-wrap:balance}
+.sec-en{display:block;font:500 11.5px/1.55 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:10px}
+h3{font:600 clamp(21px,2.2vw,27px)/1.45 var(--serif);letter-spacing:-.005em;margin:42px 0 14px}
+h3:first-child{margin-top:0}
+h4{font:650 16px/1.5 var(--sans);margin:26px 0 8px;letter-spacing:.01em}
+.lede{font-size:clamp(18px,1.65vw,21px);line-height:1.82;color:var(--ink-2);max-width:860px}
+.muted{color:var(--muted)}
+.small{font-size:13.5px;line-height:1.75}
+.mono{font-family:var(--mono);font-size:.9em;letter-spacing:.02em}
+.rule{height:1px;background:var(--line);margin:42px 0;border:0}
+.center{text-align:center}
+.nowrap{white-space:nowrap}
+
+/* layout with toc */
+.layout{display:grid;grid-template-columns:216px minmax(0,1fr);gap:56px;align-items:start}
+.toc{position:sticky;top:96px;font-size:12.5px;line-height:1.6;padding-top:4px}
+.toc-title{font:600 10.5px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin:0 0 14px}
+.toc a{display:block;color:var(--ink-2);border:0;padding:6px 0 6px 13px;border-left:1px solid var(--line);transition:.2s}
+.toc a:hover{color:var(--teal);border-left-color:var(--teal)}
+.toc a.active{color:var(--teal);border-left-color:var(--teal);font-weight:600;background:linear-gradient(90deg,rgba(42,157,143,.08),transparent)}
+.toc .toc-gap{height:16px}
+.content{min-width:0}
+
+/* ---------- abstract ---------- */
+.abstract{padding:72px 0 78px;border-top:0;background:linear-gradient(180deg,var(--paper-2),var(--paper))}
+.abstract-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:54px;align-items:start}
+.abstract-lead{font:400 clamp(21px,2.15vw,28px)/1.72 var(--serif);letter-spacing:-.005em;margin:0 0 26px}
+.abstract-lead strong{font-weight:600;color:var(--teal)}
+.abstract p{color:var(--ink-2)}
+.thesis{border-left:3px solid var(--amber);padding:4px 0 4px 22px;margin:30px 0 0;font:500 18px/1.8 var(--serif);color:var(--ink)}
+.thesis small{display:block;font:400 11.5px/1.6 var(--mono);letter-spacing:.1em;color:var(--muted);margin-top:10px;text-transform:uppercase}
+.findings{display:grid;gap:14px}
+.finding{background:var(--paper-2);border:1px solid var(--line);padding:20px 22px;display:grid;grid-template-columns:42px 1fr;gap:14px;box-shadow:var(--shadow-sm)}
+.finding .n{font:600 24px/1 var(--serif);color:var(--teal-2)}
+.finding b{display:block;font-size:14.5px;letter-spacing:.02em;margin-bottom:4px}
+.finding span{font-size:13.5px;line-height:1.7;color:var(--ink-2)}
+.evidence-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;align-items:center}
+.evidence-legend .label{font:600 10.5px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.badge{display:inline-flex;align-items:center;gap:5px;border:1px solid;padding:2px 7px;font:600 10px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;vertical-align:1px}
+.badge.a{background:#e7f0e9;border-color:#b9d4c2;color:#2f6b4f}
+.badge.b{background:#e8eef4;border-color:#bfd0df;color:#2d5f8a}
+.badge.c{background:#f5ecdf;border-color:#dfc7a3;color:#8a5a1c}
+.badge.d{background:#f1ece8;border-color:#d6c8bf;color:#7a5a4a}
+.badge.red{background:#f6e5e2;border-color:#dfb7b0;color:#96352b}
+
+/* ---------- part band ---------- */
+.part-band{position:relative;overflow:hidden;background:var(--navy);color:#f6f1e6;padding:86px 0 78px;border-top:0}
+.part-band::before{content:"";position:absolute;inset:0;opacity:.6;background:
+  radial-gradient(700px 300px at 82% 10%,rgba(42,157,143,.24),transparent 60%),
+  linear-gradient(120deg,transparent 40%,rgba(232,181,99,.08) 100%);}
+.part-band .wrap{position:relative}
+.part-roman{font:600 clamp(72px,12vw,150px)/.9 var(--serif);color:rgba(255,255,255,.1);letter-spacing:-.04em;margin-bottom:-26px}
+.part-kicker{font:600 11px/1 var(--mono);letter-spacing:.24em;text-transform:uppercase;color:#8ac9bd;margin-bottom:16px}
+.part-band h2{font-size:clamp(34px,5vw,64px);max-width:16em;margin:0 0 16px}
+.part-band p{max-width:760px;color:rgba(246,241,230,.72);font-size:17px;margin:0}
+.part-band .part-meta{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:26px;font:500 11px/1.5 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:rgba(246,241,230,.5)}
+.part-band .part-meta b{color:#e8b563;font-weight:600}
+
+/* ---------- cards & grids ---------- */
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:var(--paper-2);border:1px solid var(--line);padding:24px 24px 22px;position:relative}
+.card h4{margin:0 0 8px;font:600 17px/1.45 var(--sans)}
+.card p{font-size:14px;line-height:1.8;color:var(--ink-2);margin-bottom:.6em}
+.card p:last-child{margin-bottom:0}
+.card .tag{display:inline-block;font:600 10px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin-bottom:10px}
+.card .big{font:600 34px/1 var(--serif);color:var(--navy);letter-spacing:-.02em;margin:6px 0 6px}
+.card.dark{background:var(--navy);color:#f5f0e5;border-color:var(--navy)}
+.card.dark p{color:rgba(245,240,229,.72)}
+.card.dark h4{color:#fff}
+.card.dark .tag{color:#8ac9bd}
+.card.dark .big{color:#fff}
+.card-accent{border-top:3px solid var(--teal)}
+.card-warn{border-top:3px solid var(--amber)}
+.card-risk{border-top:3px solid var(--red)}
+
+/* ---------- callouts ---------- */
+.note{border-left:3px solid var(--teal);background:linear-gradient(90deg,rgba(42,157,143,.09),rgba(42,157,143,.015));padding:18px 22px;margin:26px 0;font-size:15px;line-height:1.8;color:var(--ink-2)}
+.note b{color:var(--ink)}
+.note.warn{border-left-color:var(--amber);background:linear-gradient(90deg,rgba(185,119,43,.11),rgba(185,119,43,.02))}
+.note.risk{border-left-color:var(--red);background:linear-gradient(90deg,rgba(168,58,47,.09),rgba(168,58,47,.015))}
+.note .note-k{display:block;font:600 10.5px/1.4 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--teal);margin-bottom:5px}
+.note.warn .note-k{color:var(--amber)}
+.note.risk .note-k{color:var(--red)}
+
+.pull{font:500 clamp(23px,2.7vw,34px)/1.55 var(--serif);letter-spacing:-.01em;border-left:4px solid var(--teal);padding:6px 0 6px 26px;margin:44px 0;color:var(--navy);text-wrap:balance}
+.pull small{display:block;font:400 12px/1.7 var(--sans);letter-spacing:.03em;color:var(--muted);margin-top:14px}
+
+/* ---------- tables ---------- */
+.table-wrap{overflow-x:auto;border:1px solid var(--line);background:var(--paper-2);margin:24px 0;box-shadow:var(--shadow-sm)}
+table{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.65;min-width:620px}
+caption{caption-side:top;text-align:left;padding:14px 16px 10px;font:600 11.5px/1.5 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line)}
+th{background:var(--navy);color:#f7f2e8;font-weight:600;text-align:left;padding:11px 14px;vertical-align:bottom;white-space:nowrap;font-size:12.5px;letter-spacing:.02em}
+td{padding:10px 14px;border-top:1px solid var(--line);vertical-align:top;color:var(--ink-2)}
+tbody tr:nth-child(even) td{background:rgba(12,38,54,.025)}
+tbody tr:hover td{background:rgba(42,157,143,.055)}
+td b,td strong{color:var(--ink)}
+.table-note{font-size:12.5px;line-height:1.7;color:var(--muted);margin:-12px 0 26px}
+.tnum{font-family:var(--mono);font-size:.94em;white-space:nowrap}
+.center td,.center th{text-align:center}
+
+/* ---------- figures ---------- */
+.figure{margin:30px 0 36px;background:var(--paper-2);border:1px solid var(--line);padding:18px 18px 14px;box-shadow:var(--shadow-sm)}
+.figure svg{width:100%;height:auto;display:block}
+.figure img{width:100%;height:auto}
+.figure figcaption{padding:14px 4px 0;font-size:12.5px;line-height:1.7;color:var(--muted);border-top:1px solid var(--line);margin-top:14px}
+.figure figcaption b{color:var(--ink-2)}
+.fig-scroll{overflow-x:auto}
+.fig-scroll > svg{min-width:720px}
+.figure .source{display:block;font-size:11.5px;color:var(--muted);margin-top:4px}
+
+/* ---------- images ---------- */
+.media{position:relative;overflow:hidden;background:var(--navy)}
+.media img{width:100%;height:100%;object-fit:cover}
+.media-cap{position:absolute;left:0;right:0;bottom:0;padding:34px 18px 12px;color:rgba(255,255,255,.88);font-size:11.5px;line-height:1.5;background:linear-gradient(180deg,transparent,rgba(6,21,30,.78))}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:stretch}
+.split .media{min-height:320px}
+
+/* ---------- timeline ---------- */
+.timeline{position:relative;margin:28px 0 10px;padding-left:0}
+.timeline::before{content:"";position:absolute;left:118px;top:8px;bottom:8px;width:1px;background:var(--line-2)}
+.tl-item{display:grid;grid-template-columns:100px 30px minmax(0,1fr);gap:0;position:relative;padding:0 0 26px}
+.tl-date{font:600 12px/1.5 var(--mono);letter-spacing:.04em;color:var(--teal);padding-top:3px;text-align:right}
+.tl-dot{position:relative}
+.tl-dot::before{content:"";position:absolute;left:9px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--paper);border:2px solid var(--teal);z-index:1}
+.tl-item.future .tl-dot::before{border-color:var(--amber);background:var(--paper)}
+.tl-item.dark-dot .tl-dot::before{background:var(--navy);border-color:var(--navy)}
+.tl-body{padding:0 0 0 8px}
+.tl-body b{display:block;font-size:15.5px;line-height:1.55;margin-bottom:2px}
+.tl-body span{display:block;font-size:13.5px;line-height:1.72;color:var(--ink-2)}
+.tl-body .tl-tag{display:inline-block;font:600 9.5px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);padding:1px 5px;margin-left:8px;vertical-align:2px}
+.tl-body .tl-tag.a{color:var(--teal);border-color:#b9d4c2}
+.tl-body .tl-tag.c{color:var(--amber);border-color:#dfc7a3}
+
+/* ---------- matrix ---------- */
+.matrix{display:grid;grid-template-columns:180px repeat(4,1fr);border:1px solid var(--line);background:var(--paper-2);font-size:12.5px;line-height:1.45;overflow:hidden}
+.matrix > div{padding:11px 12px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:54px;display:flex;align-items:center}
+.matrix > div:nth-child(5n){border-right:0}
+.matrix .mh{background:var(--navy);color:#f7f2e8;font-weight:600;font-size:11.5px;letter-spacing:.03em;display:flex;align-items:flex-end}
+.matrix .rowh{background:rgba(12,38,54,.04);font-weight:600;color:var(--ink);flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}
+.matrix .rowh small{font-weight:400;color:var(--muted);font-size:10.5px;line-height:1.35}
+.matrix .cell{justify-content:center;text-align:center;font-weight:600;font-size:11.5px;letter-spacing:.03em}
+.matrix .hi{background:rgba(63,125,90,.16);color:#2f6b4f}
+.matrix .mid{background:rgba(185,119,43,.14);color:#8a5a1c}
+.matrix .lo{background:rgba(168,58,47,.13);color:#8f342a}
+.matrix .na{background:rgba(12,38,54,.035);color:var(--muted);font-weight:400}
+
+/* ---------- funnel ---------- */
+.funnel{margin:28px 0 10px}
+.funnel-row{display:flex;align-items:center;gap:16px;margin-bottom:8px}
+.funnel-bar{height:46px;background:linear-gradient(90deg,var(--navy),var(--teal));color:#fff;display:flex;align-items:center;padding:0 16px;font:600 12px/1.3 var(--mono);letter-spacing:.05em;white-space:nowrap;min-width:150px}
+.funnel-row:nth-child(2) .funnel-bar{background:linear-gradient(90deg,#16465c,var(--teal))}
+.funnel-row:nth-child(3) .funnel-bar{background:linear-gradient(90deg,#1f5a6b,#399b8e)}
+.funnel-row:nth-child(4) .funnel-bar{background:linear-gradient(90deg,#2a6f76,#5ab3a4)}
+.funnel-desc{font-size:12.5px;line-height:1.55;color:var(--ink-2)}
+.funnel-desc b{display:block;color:var(--ink);font-size:13.5px}
+
+/* ---------- steps ---------- */
+.steps{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin:26px 0 30px}
+.step{background:var(--paper-2);border:1px solid var(--line);padding:12px 9px;min-height:88px;position:relative}
+.step b{display:block;font:600 18px/1 var(--serif);color:var(--teal);margin-bottom:7px}
+.step span{display:block;font-size:11px;line-height:1.5;color:var(--ink-2)}
+.step::after{content:"";position:absolute;right:-7px;top:50%;width:8px;height:1px;background:var(--line-2)}
+.step:last-child::after{display:none}
+
+/* ---------- score bars ---------- */
+.score{margin:10px 0 0}
+.score-row{display:grid;grid-template-columns:150px 1fr 44px;gap:12px;align-items:center;margin-bottom:8px;font-size:12.5px}
+.score-row .bar{height:7px;background:rgba(12,38,54,.09);overflow:hidden}
+.score-row .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--teal-2));width:0}
+.score-row .val{font:600 12px/1 var(--mono);color:var(--teal);text-align:right}
+
+/* ---------- footer ---------- */
+footer{background:#081c28;color:rgba(245,240,229,.65);padding:54px 0 34px;font-size:13px;line-height:1.8}
+footer .f-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:40px}
+footer b{color:#f5f0e5;display:block;font-size:14px;margin-bottom:8px}
+footer a{color:rgba(245,240,229,.78);border-bottom-color:rgba(245,240,229,.22)}
+footer a:hover{color:#fff}
+footer .fine{border-top:1px solid rgba(255,255,255,.12);margin-top:34px;padding-top:18px;font-size:11.5px;color:rgba(245,240,229,.42);display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.backtop{position:fixed;right:22px;bottom:22px;z-index:70;width:44px;height:44px;border:1px solid rgba(255,255,255,.25);background:rgba(12,38,54,.9);color:#fff;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:16px;backdrop-filter:blur(8px)}
+.backtop.show{display:flex}
+
+/* ---------- prose lists ---------- */
+.content ul,.content ol{margin:0 0 1.2em;padding-left:1.35em}
+.content li{margin-bottom:.45em}
+.content li::marker{color:var(--teal)}
+.refs{padding-left:1.5em;font-size:13.5px;line-height:1.75;color:var(--ink-2)}
+.refs li{margin-bottom:.55em}
+.refs a{overflow-wrap:anywhere}
+
+/* ---------- floating figure ---------- */
+.fig-right{float:right;width:40%;margin:0 0 22px 26px}
+.fig-right figcaption{font-size:11.5px}
+@media(max-width:820px){.fig-right{float:none;width:100%;margin:20px 0}}
+
+/* ---------- wide figures on desktop ---------- */
+@media(min-width:1200px){
+  .content > .figure{width:calc(100% + 120px)}
+  .content > .figure.fig-right{width:40%}
+}
+
+/* ---------- dense tables ---------- */
+.fha-table,.uca-table{table-layout:fixed;min-width:0}
+.fha-table td,.uca-table td{font-size:12.5px;line-height:1.55}
+.fha-table th,.uca-table th{white-space:normal;font-size:11.5px;line-height:1.35}
+.fha-table td:first-child,.fha-table td:nth-child(5),.fha-table td:nth-child(6),
+.uca-table td:first-child,.uca-table td:nth-child(6){white-space:nowrap;font-family:var(--mono);font-size:10.5px;letter-spacing:-.02em}
+.fha-table td:first-child,.uca-table td:first-child{padding-left:8px;padding-right:6px}
+.mini-table th:first-child{width:36%}
+.mini-table td:first-child{white-space:nowrap}
+
+/* ---------- filter ---------- */
+.filter-btn{transition:background .15s,color .15s,border-color .15s}
+.filter-btn.on{background:var(--navy)!important;color:#fff!important;border-color:var(--navy)!important}
+.filter-btn:hover{border-color:var(--teal)!important;color:var(--teal)!important}
+.filter-btn.on:hover{color:#fff!important}
+
+/* ---------- responsive ---------- */
+@media(max-width:1080px){
+  .layout{grid-template-columns:1fr;gap:0}
+  .toc{display:none}
+  .abstract-grid{grid-template-columns:1fr;gap:34px}
+  .steps{grid-template-columns:repeat(3,1fr)}
+  .step::after{display:none}
+  .hero-stats .wrap{grid-template-columns:repeat(3,1fr)}
+  .hstat:nth-child(4){border-left:0;padding-left:0}
+  .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:820px){
+  .topnav{display:none}
+  .topbar{padding:0 18px}
+  .wrap{width:calc(100% - 36px)}
+  .section{padding:64px 0}
+  .hero-inner{padding-top:112px}
+  .hero-meta{padding-bottom:34px}
+  .g3,.g2{grid-template-columns:1fr}
+  .split{grid-template-columns:1fr}
+  .timeline::before{left:83px}
+  .tl-item{grid-template-columns:66px 28px minmax(0,1fr)}
+  .tl-date{font-size:10.5px}
+  .matrix{grid-template-columns:118px repeat(4,1fr);font-size:11px}
+  .matrix > div{padding:9px 7px}
+  .score-row{grid-template-columns:106px 1fr 38px}
+  footer .f-grid{grid-template-columns:1fr;gap:24px}
+  .hero-stats .wrap{grid-template-columns:repeat(3,1fr)}
+  .hstat{padding:15px 12px 17px}
+  .hstat b{font-size:22px}
+  .hstat small{font-size:9.5px}
+  .table-wrap:has(table:not(.mini-table))::before{
+    content:"← 横向滑动查看完整表格 →";display:block;position:sticky;left:0;top:0;z-index:2;
+    padding:6px 10px;font:600 9px/1.4 var(--mono);letter-spacing:.08em;color:var(--muted);
+    background:var(--paper-2);border-bottom:1px solid var(--line);
+  }
+  .fha-table,.uca-table{min-width:760px!important;width:760px!important}
+  .fig-scroll::before{
+    content:"← 横向滑动查看完整图表 →";display:block;position:sticky;left:0;top:0;z-index:2;
+    padding:5px 8px;font:600 8.5px/1.4 var(--mono);letter-spacing:.06em;color:var(--muted);
+    background:var(--paper-2);border-bottom:1px solid var(--line);
+  }
+}
+@media(max-width:560px){
+  body{font-size:16px}
+  .hero h1{font-size:clamp(40px,12vw,62px)}
+  .hero-stats .wrap{grid-template-columns:repeat(2,1fr)}
+  .hstat:nth-child(3),.hstat:nth-child(5){border-left:0;padding-left:0}
+  .hstat:nth-child(4){border-left:1px solid rgba(255,255,255,.13);padding-left:12px}
+  .g4{grid-template-columns:1fr}
+  .steps{grid-template-columns:repeat(2,1fr)}
+  .pull{font-size:22px}
+  .matrix{grid-template-columns:96px repeat(4,1fr)}
+  .matrix > div{font-size:10px;padding:7px 5px;min-height:46px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff;font-size:10pt}
+  .layout{grid-template-columns:1fr!important;gap:0}
+  .abstract{padding:2pt 0 0}
+  .abstract-lead{font-size:14.5pt;line-height:1.55}
+  .abstract p{font-size:13.2px;line-height:1.65}
+  .finding{padding:8px 12px}
+  .findings{gap:6px}
+  .thesis{font-size:16px;line-height:1.65;margin-top:16px}
+  .abstract-grid{gap:14pt}
+  .abstract-grid{grid-template-columns:1.05fr .95fr;gap:18pt}
+  .content{width:100%}
+  .content > .figure{width:100%!important}
+  .table-wrap{overflow:visible}
+  table{min-width:0!important;font-size:7.8pt}
+  th,td{padding:4pt 5pt}
+  .topbar,.toc,.backtop,.hero-stats,.scroll-cue{display:none!important}
+  .hero{min-height:auto;background:#fff;color:#000}
+  .hero-img,.hero-shade,.hero::before{display:none}
+  .hero-inner{padding:0 0 6pt;color:#000}
+  .hero h1{color:#000;font-size:30pt}
+  .hero h1 .accent{color:#8a5a1c}
+  .hero-sub,.hero-en,.hero-meta{color:#333}
+  .hero-meta b,.hero-meta span,.hero-meta .pill{color:#111!important;border-color:#999!important}
+  .kicker,.kicker span{color:#555!important}
+  .part-roman{display:none}
+  .evidence-legend{display:none!important}
+  .part-band{padding:22pt 0 18pt}
+  .part-band{background:#fff;color:#000;padding:18pt 0;border-top:2pt solid #000;break-before:page}
+  .part-band::before{display:none}
+  .part-roman{color:#ddd}
+  .part-band h2{color:#000}
+  .part-band p,.part-kicker,.part-band .part-meta{color:#333}
+  .section{padding:18pt 0;break-inside:auto}
+  .figure,.table-wrap,.card,.note{break-inside:avoid}
+  a{color:#000;border-bottom:0}
+  footer{background:#fff;color:#333}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#abstract">跳到正文</a>
+<header class="topbar">
+  <a class="brand" href="#top">
+    <span class="brand-mark">X3-F</span>
+    <span class="brand-text">作业二 · 安全分析</span>
+  </a>
+  <nav class="topnav" aria-label="主导航">
+    <a href="#abstract">摘要</a>
+    <a href="#safety-framework">框架</a>
+    <a href="#hazards">危险</a>
+    <a href="#stpa">STPA</a>
+    <a href="#safety-conclusion">结论</a>
+    <a href="report.pdf">PDF</a>
+  </nav>
+  <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+</header>
+<section class="hero" id="top">
+  <img class="hero-img" src="assets/cockpit.jpg" style="object-position:50% 36%" alt="X3-F 单杆操纵系统">
+  <div class="hero-shade"></div>
+  <div class="wrap hero-inner">
+    <div class="kicker">
+      <span class="dot"></span>
+      <span>飞行汽车技术基础 · 课程作业 02</span>
+      <span class="sep"></span>
+      <span>Systems Safety / Case Study</span>
+    </div>
+    <h1>安全，<br><span class="accent">是证明出来的</span></h1>
+    <p class="hero-sub">同一架 X3-F 的全方位安全分析：从 FHA、STPA 到运行安全论证。</p>
+    <p class="hero-en">A systems safety case for the X3-F — FHA, STPA, FTA, and operational assurance.</p>
+    <div class="hero-meta">
+      <span><b>迟凯</b> · 吉林大学</span>
+      <span>课程作业 <b>02</b> · 系统安全分析</span>
+      <span>证据截止 <b>2026-11-26 14:30 CST</b></span>
+      <span class="pill">v1.0 / 2026</span>
+    </div>
+  </div>
+  <div class="hero-stats">
+    <div class="wrap">
+      <div class="hstat"><b>16</b><small>FHA 危险</small></div>
+      <div class="hstat"><b>12</b><small>STPA 控制行为</small></div>
+      <div class="hstat"><b>6</b><small>损失场景</small></div>
+      <div class="hstat"><b>10<sup>-6</sup></b><small>灾难性失效目标 / FH</small></div>
+      <div class="hstat"><b>5</b><small>优先风险</small></div>
+      <div class="hstat"><b>10</b><small>审查问题</small></div>
+    </div>
+  </div>
+</section>
+<section class="abstract" id="abstract">
+  <div class="wrap">
+    <div class="abstract-grid">
+      <div>
+        <div class="sec-num">Abstract / 摘要</div>
+        <p class="abstract-lead">作业一回答了“它是什么”；作业二回答“它是否安全、凭什么安全”。当一架 <strong>880&nbsp;kg</strong> 的飞行器把运行边界限定在 <strong>120&nbsp;m、20&nbsp;km、20&nbsp;min、昼间目视</strong>，安全分析的任务不是把商用客机的标准照搬过来，而是证明：在这个被刻意缩小的包线里，每一个单点都不会变成灾难。</p>
+        <p>本文按系统安全工程的 <b>0—8 步</b>展开：功能与场景、FHA 危险清单、STPA 控制分析、安全架构与 FTA、硬件/软件/机械/电气/化学、测试验证、运行安全论证。它不替代局方审定，也不对 X3-F 的实际安全性下结论；它做的是把“要求、风险、证据缺口”分开说清楚。</p>
+        <div class="thesis">
+          X3-F 的安全性，不取决于它能不能飞，而取决于它能否证明：在被刻意缩小的包线里，每一个单点都不会变成灾难。
+          <small>本文的核心判断 / the central claim</small>
+        </div>
+        <div class="evidence-legend">
+          <span class="label">证据分级</span>
+          <span class="badge a">A 局方 / 官方文件</span>
+          <span class="badge b">B 企业公开披露</span>
+          <span class="badge c">C 权威媒体 / 行业报告</span>
+          <span class="badge d">D 本文估算 / 推理</span>
+        </div>
+      </div>
+      <div class="findings">
+        <div class="finding">
+          <div class="n">01</div>
+          <div><b>单点：飞控、电池、锁、配电，任一失效都可能灾难</b><span>专用条件明确要求“单点不得导致灾难”，但公开架构未知；安全架构的第一原则是先消灭单点，再谈余度。</span></div>
+        </div>
+        <div class="finding">
+          <div class="n">02</div>
+          <div><b>接口：分合、充电、地面人员，是标准覆盖最薄的一段</b><span>车与飞机分别有熟悉的监管体系；接口既不属于汽车，也不完全属于航空。夹伤、坠落、带电插拔、旋翼区，都在这里。</span></div>
+        </div>
+        <div class="finding">
+          <div class="n">03</div>
+          <div><b>运行：边界必须系统强制，不能靠飞行员自觉</b><span>单飞行员、私人娱乐、没有航司 SOP。包线保护、地理围栏、起飞联锁、能量 reserve，必须做成“不可绕过”。</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="part-band" id="part2">
+  <div class="wrap">
+    <div class="part-roman">II</div>
+    <div class="part-kicker">Part II / 全方位安全分析 · Systems Safety</div>
+    <h2>把“能飞”拆成<br>可证明的安全</h2>
+    <p>按课程的系统安全工程 0—8 步，把 X3-F 放进“人—机—环—管”系统：先定义功能与场景，再识别危险、做 STPA、设计架构、审查硬件/软件/机械/化学，最后用测试与运行论证把证据闭合。</p>
+    <div class="part-meta">
+      <span>方法 <b>FHA / STPA / FTA / FMEA / GSN</b></span>
+      <span>对象 <b>X3-F + 陆行体 + 接口 + 运行</b></span>
+      <span>目标 <b>比例安全 · ALARP</b></span>
+    </div>
+  </div>
+</section>
+<section class="section" id="recap">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">00 / Object Recap</div>
+          <h2>同一架飞机，换一种看法</h2>
+          <span class="sec-en">From product research to a safety case</span>
+        </div>
+        <p class="lede">作业一回答了“它是什么、能卖给谁”；作业二回答“它是否安全、凭什么安全”。安全分析不重复产品介绍，但必须先锁定对象、运行边界和证据边界——否则后面的 FHA、STPA、FTA 都会失去参照。</p>
+        <div class="grid g2" style="margin:24px 0 8px">
+          <div class="card card-accent"><span class="tag">研究对象</span><h4>X3-F 飞行体 + 陆行体 + 接口</h4><p>六旋翼双涵道、双人座舱、880&nbsp;kg 最大起飞重量、锂电池、电传飞控、手动/自动两种模式；机臂/桨叶/起落架可折叠，收入陆行体后舱。陆行体负责运输、储存与补能。</p><p class="small muted">详细的产品、场景与市场调研见作业一。</p></div>
+          <div class="card card-warn"><span class="tag">运行边界</span><h4>LSA · 昼间目视 · 120 m · 20 km · 20 min</h4><p>限昼间目视；主要用于私人娱乐飞行，也可开展飞行培训；<b>不用于商业载客</b>。最大离地高度 120 m AGL，最大航程 20 km，最大航时 20 min，VNE 72 km/h，风限 17 kt。</p><p class="small muted">这些边界不是“性能不足”，而是安全分析的前提；越过边界，危险清单会变。</p></div>
+        </div>
+        <div class="note warn">
+          <span class="note-k">证据边界</span>
+          本文没有 X3-F 的设计数据、FTA/FMEA 报告、试飞包线或电池试验记录。因此，本章做三件事：<b>①</b> 用公开的专用条件建立“要求基线”；<b>②</b> 用 FHA/STPA/FTA 识别“如果是我审，我会问什么”；<b>③</b> 把公开证据与证据缺口分开，给出可验证的安全论证框架。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="safety-framework">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">00 / Framework</div>
+          <h2>安全目标可以按比例缩放，<br>安全论证不能</h2>
+          <span class="sec-en">Proportionate safety objectives, non-proportionate safety evidence</span>
+        </div>
+
+        <p class="lede">作业二的要求是“全方位安全分析”。全方位不是把 FMEA、FTA、STPA 各抄一遍，而是沿着系统安全工程的完整链路走一遍：<b>功能与场景 → 危险与风险 → 架构 → 硬件/软件/机械/化学 → 测试验证 → 运行论证</b>。这条链路对应课程里“智能运载工具安全系统工程”的 0—8 步。</p>
+
+        <div class="steps" aria-label="系统安全工程 0—8 步">
+          <div class="step"><b>0</b><span>安全文化与<br>安全管理</span></div>
+          <div class="step"><b>1</b><span>整机功能与<br>场景定义</span></div>
+          <div class="step"><b>2</b><span>安全分析<br>方法</span></div>
+          <div class="step"><b>3</b><span>系统安全<br>架构</span></div>
+          <div class="step"><b>4</b><span>硬件安全<br>设计</span></div>
+          <div class="step"><b>5</b><span>软件安全<br>设计</span></div>
+          <div class="step"><b>6</b><span>机械/电气/<br>化学安全</span></div>
+          <div class="step"><b>7</b><span>安全测试<br>验证</span></div>
+          <div class="step"><b>8</b><span>运行安全<br>论证</span></div>
+        </div>
+
+        <p>X3-F 的特殊性在于：它不是一张白纸，也不是一架缩小版客机。它有汽车工业的供应链、航空工业的适航要求、消费电子的迭代节奏，以及一个“单飞行员 + 双座 + 120 m + 20 min”的运行包线。把商用客机的 <span class="mono">10⁻⁹/FH</span> 灾难性失效目标直接搬过来，会得到一个既不可实现、也不必要的目标；但用“私人娱乐”做借口降低证据，同样不可接受。正确的问题是：<b>在这个风险水平上，什么才是“可接受的安全”？</b></p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>表 7 · 不同类别航空器的安全目标量级（用于建立比例感，不是 X3-F 的实际指标）</caption>
+            <thead><tr><th>类别</th><th>典型灾难性失效目标</th><th>说明</th><th>对 X3-F 的含义</th></tr></thead>
+            <tbody>
+              <tr><td>商用运输类飞机</td><td><span class="tnum">≤10⁻⁹ / FH</span></td><td>Part 25 / CS-25 体系，双飞行员、双发/多发改发、完整适航与运行体系。</td><td>不能直接套用；X3-F 的重量、成本、运行场景都不支持。</td></tr>
+              <tr><td>通用航空</td><td><span class="tnum">≈10⁻⁵ / FH</span> 致命事故量级</td><td>历史统计口径，包含大量人为因素；不是设计目标。</td><td>可作为“不应更差”的基线，但不能把统计事故率当作设计合格线。</td></tr>
+              <tr><td>LSA / 私人娱乐</td><td><span class="tnum">建议 ≤10⁻⁶ / FH</span> 灾难性</td><td>本文建议的设计目标；总体风险 ≤10⁻⁵/FH，并满足 ALARP。</td><td>与专用条件的“可接受安全水平”一致；需与局方协商确认。</td></tr>
+              <tr><td>X3-F（本文建议）</td><td><span class="tnum">10⁻⁶ / FH</span> 量级</td><td>单点失效不得导致灾难性；热失控不蔓延；运行边界不可绕过。</td><td>不是“低标准”，而是“与风险相称的标准”；证据要求不缩水。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">上述数字是本文用于讨论的目标量级，不是局方对 X3-F 的批准指标，也不是企业公布的安全目标。真正的目标应来自型号审定基础、运行风险接受准则和 ALARP 论证。</p>
+
+        <h3>安全目标的四个层次</h3>
+        <div class="grid g4" style="margin:20px 0 8px">
+          <div class="card"><span class="tag">Layer 1</span><h4>不发生</h4><p>用设计消除危险：运行边界、隔离区、防呆、联锁、不可逆锁定。最便宜、最可靠的安全措施。</p></div>
+          <div class="card"><span class="tag">Layer 2</span><h4>不发生灾难</h4><p>单点失效不导致灾难：余度、独立性、隔离、监控、降级。重点是“单点”，不是“余度数量”。</p></div>
+          <div class="card"><span class="tag">Layer 3</span><h4>发生后可控</h4><p>可控应急着陆、乘员约束、应急出口、消防、地面隔离、救援。把“事故”变成“事件”。</p></div>
+          <div class="card"><span class="tag">Layer 4</span><h4>证据充分</h4><p>可审计的安全案例：FHA/STPA/FTA、符合性矩阵、试验报告、运行数据、持续适航。没有证据的安全只是声明。</p></div>
+        </div>
+
+        <div class="note warn">
+          <span class="note-k">本章的边界</span>
+          本文没有 X3-F 的设计数据、FTA/FMEA 报告、试飞包线或电池试验记录。因此，本章做三件事：<b>①</b> 用公开的专用条件建立“要求基线”；<b>②</b> 用 FHA/STPA/FTA 识别“如果是我审，我会问什么”；<b>③</b> 把公开证据与证据缺口分开，给出可验证的安全论证框架。它不替代局方审定，也不对 X3-F 的实际安全性下结论。
+        </div>
+
+        <h3>标准与方法映射</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 8 · 本章使用的标准与方法</caption>
+            <thead><tr><th>层面</th><th>标准 / 方法</th><th>在本章中的用途</th></tr></thead>
+            <tbody>
+              <tr><td>适航基础</td><td>CCAR-21-R5；X3-F 专用条件；ASTM F2840-14(2023)（电推进单元）；ASTM F2506-22（螺旋桨）</td><td>建立重量、性能、结构、动力、电池、飞控、折叠机构、使用限制的要求基线。</td></tr>
+              <tr><td>系统安全</td><td>SAE ARP4754A / ARP4761A；FHA、PSSA、SSA、FTA、FMEA、CCA</td><td>整机/系统级危险分析、失效概率分配、共因分析、安全需求提取。</td></tr>
+              <tr><td>软件/硬件</td><td>RTCA DO-178C、DO-254、DO-330/331；DO-160G</td><td>飞控/自驾软件保证、复杂电子硬件、环境鉴定（振动、温度、HIRF、闪电）。</td></tr>
+              <tr><td>电池/电气</td><td>RTCA DO-311A；UN 38.3；GB 38031；DO-227A（参考）</td><td>锂电系统热失控、过充/过放、短路、碰撞、泄放、防火与电击防护。</td></tr>
+              <tr><td>地面车辆</td><td>ISO 26262、ISO 21448、ISO/SAE 21434、C-NCAP</td><td>陆行体的功能安全、预期功能安全、信息安全、碰撞安全。</td></tr>
+              <tr><td>系统分析</td><td>STPA（MIT STAMP）；GSN（Goal Structuring Notation）</td><td>识别不安全控制行为与损失场景；组织安全论证的主张—证据结构。</td></tr>
+              <tr><td>运行/管理</td><td>ICAO Annex 19（SMS）；CAAC 运行规章；监管沙盒</td><td>运行风险、应急响应、维修、训练、事件报告与持续改进。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="functions">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">01 / Function &amp; ODC</div>
+          <h2>先定义“它该做什么”，<br>再问“它会在哪里出错”</h2>
+          <span class="sec-en">Functions, operational design conditions, and scenario catalogue</span>
+        </div>
+
+        <p class="lede">安全分析的第一步不是列故障，而是定义功能与运行设计条件（ODC）。同一架飞机，在“营地体验”和“城市上空”两种场景里，危险清单完全不同。X3-F 的产品定义已经把 ODC 写得很窄：昼间目视、120 m、20 km、20 min、私人娱乐。这个“窄”既是限制，也是安全措施。</p>
+
+        <h3>功能分解</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 9 · X3-F 的顶层功能与失效后果</caption>
+            <thead><tr><th>功能</th><th>子功能</th><th>丧失 / 异常后果</th><th>安全相关</th></tr></thead>
+            <tbody>
+              <tr><td><b>飞行控制</b></td><td>姿态、角速率、速度、航迹保持；包线保护</td><td>姿态失控、超包线、不可控下降</td><td>是</td></tr>
+              <tr><td><b>推力生成</b></td><td>六旋翼推力、差动分配、偏航力矩</td><td>推力丧失、不对称、饱和、偏航失控</td><td>是</td></tr>
+              <tr><td><b>能源供给</b></td><td>电池、BMS、高压配电、接触器、充电</td><td>断电、热失控、火灾、电击</td><td>是</td></tr>
+              <tr><td><b>感知与导航</b></td><td>IMU、气压高度、GNSS、磁航向、空速（若有）</td><td>姿态/高度错误、定位丢失、漂移</td><td>是</td></tr>
+              <tr><td><b>人机交互</b></td><td>单杆操纵、显示、告警、模式切换、自动驾驶</td><td>误操作、模式混淆、告警抑制、超控失败</td><td>是</td></tr>
+              <tr><td><b>折叠与锁定</b></td><td>机臂、桨叶、起落架、转子锁</td><td>未锁定起飞、空中解锁、夹伤、桨叶碰撞</td><td>是</td></tr>
+              <tr><td><b>陆空分合与充电</b></td><td>对准、锁止、高压插拔、低压握手、热管理</td><td>夹伤、坠落、带电插拔、充电火灾</td><td>是</td></tr>
+              <tr><td><b>应急与撤离</b></td><td>可控应急着陆、应急出口、约束、消防</td><td>伤害扩大、撤离失败、二次火灾</td><td>是</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>运行设计条件（ODC）</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 10 · 批准边界与越界风险</caption>
+            <thead><tr><th>维度</th><th>批准 / 设计边界</th><th>越界后的主要风险</th></tr></thead>
+            <tbody>
+              <tr><td>高度</td><td>120 m AGL；2,500 m MSL</td><td>进入未批准空域；坠落能量增加；与障碍物冲突</td></tr>
+              <tr><td>航程 / 航时</td><td>20 km；20 min</td><td>能量 reserve 不足；迫降场地不可用</td></tr>
+              <tr><td>速度</td><td>VNE 72 km/h</td><td>结构载荷、颤振、控制律发散</td></tr>
+              <tr><td>风</td><td>0—8.74 m/s（17 kt），全方位</td><td>姿态失控、漂移、着陆侧翻</td></tr>
+              <tr><td>时间 / 气象</td><td>昼间目视（VFR）</td><td>能见度不足、障碍物识别失败、空间定向障碍</td></tr>
+              <tr><td>温度 / 环境</td><td>未公开（需按飞行手册）</td><td>电池/电机降额、复材性能下降、密封失效</td></tr>
+              <tr><td>空域</td><td>批准的空域 / 飞行计划</td><td>与其他航空器冲突、黑飞、监管处罚</td></tr>
+              <tr><td>起降场</td><td>隔离区、净空、地面人员管控</td><td>第三方伤害、旋翼异物、火情蔓延</td></tr>
+              <tr><td>人口密度</td><td>开阔场地 / 受控区域</td><td>地面风险不可接受、应急着陆伤及第三方</td></tr>
+              <tr><td>电磁环境</td><td>HIRF 防护、避开强干扰源</td><td>飞控/传感器 upset、通信丢失</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note">
+          <span class="note-k">边界就是安全措施</span>
+          <b>120&nbsp;m、20&nbsp;km、20&nbsp;min、昼间目视、私人娱乐</b>——这五条不是营销话术，而是把大量危险“排除在系统之外”的设计选择。安全分析要做的，不是假设这些边界不存在，而是问：<b>边界是否可被系统强制？</b> 如果只写在手册里、靠飞行员自觉，它就不是安全措施，只是愿望。
+        </div>
+
+        <h3>场景目录：危险不在巡航，在地面和起降</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 11 · 典型运行阶段与危险</caption>
+            <thead><tr><th>阶段</th><th>典型场景</th><th>主要危险</th></tr></thead>
+            <tbody>
+              <tr><td>地面准备</td><td>展开机臂/桨叶、检查、上客、称重</td><td>夹伤、未锁定、超重/重心错误、FOD</td></tr>
+              <tr><td>陆空分合</td><td>车辆对准、锁止、高压插拔、人员站位</td><td>夹伤、坠落、带电插拔、锁止未确认</td></tr>
+              <tr><td>起飞</td><td>垂直爬升、悬停、离场</td><td>非指令动作、功率不足、姿态失控、地面人员</td></tr>
+              <tr><td>巡航</td><td>前飞、转弯、避障</td><td>推力丧失、障碍物、风切变、空中相撞</td></tr>
+              <tr><td>进近 / 着陆</td><td>下降、接地、关车</td><td>硬着陆、弹跳、侧翻、地面人员</td></tr>
+              <tr><td>应急</td><td>迫降、撤离、消防</td><td>冲击伤害、火灾、有毒气体、撤离失败</td></tr>
+              <tr><td>折叠 / 收纳</td><td>桨叶折叠、机臂回收、后舱固定</td><td>夹伤、桨叶损伤、锁未固定</td></tr>
+              <tr><td>充电 / 储存</td><td>高压充电、电池存储、运输</td><td>热失控、电击、火灾、有毒气体</td></tr>
+              <tr><td>维修</td><td>检查、更换、软件更新、放行</td><td>差错、FOD、锁传感器未校准、软件版本错误</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="hazards">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">02 / Hazard &amp; Risk</div>
+          <h2>十六个危险，四类后果</h2>
+          <span class="sec-en">Functional hazard assessment and risk matrix</span>
+        </div>
+
+        <p class="lede">危险分析（FHA）要回答三个问题：<b>什么会出错、后果有多严重、我们怎么知道它不会发生</b>。严重度不是“感觉严重”，而是可定义的后果等级；概率不是“我觉得很少”，而是可审计的证据等级。下面这张表是本文的分析起点，不是局方结论。</p>
+
+        <div class="grid g2" style="margin:24px 0 10px">
+          <div class="table-wrap" style="margin:0">
+            <table class="mini-table" style="min-width:0">
+              <caption>严重度定义</caption>
+              <thead><tr><th>等级</th><th>定义</th></tr></thead>
+              <tbody>
+                <tr><td><b>灾难性</b></td><td>死亡、严重伤害、机体损毁；或对第三方造成不可接受风险</td></tr>
+                <tr><td><b>危险</b></td><td>严重伤害、重大设备损坏、需要紧急撤离</td></tr>
+                <tr><td><b>重大</b></td><td>轻伤、局部损坏、任务中断</td></tr>
+                <tr><td><b>轻微</b></td><td>不适、轻微损坏、无伤害</td></tr>
+                <tr><td><b>可忽略</b></td><td>无安全影响</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-wrap" style="margin:0">
+            <table class="mini-table" style="min-width:0">
+              <caption>概率等级（定性）</caption>
+              <thead><tr><th>等级</th><th>量级（/FH）</th></tr></thead>
+              <tbody>
+                <tr><td><b>频繁</b></td><td>&gt;10⁻³</td></tr>
+                <tr><td><b>可能</b></td><td>10⁻⁴—10⁻³</td></tr>
+                <tr><td><b>偶尔</b></td><td>10⁻⁵—10⁻⁴</td></tr>
+                <tr><td><b>很少</b></td><td>10⁻⁶—10⁻⁵</td></tr>
+                <tr><td><b>极不可能</b></td><td>10⁻⁷—10⁻⁶</td></tr>
+                <tr><td><b>理论上不可能</b></td><td>&lt;10⁻⁷</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <div class="fig-scroll">
+          <svg viewBox="0 0 900 520" role="img" aria-label="风险矩阵：严重度与概率">
+            <rect x="0" y="0" width="900" height="520" fill="#fbf9f4"/>
+            <!-- grid 5x5 -->
+            <g font-family="sans-serif">
+              <!-- column headers -->
+              <text x="270" y="42" text-anchor="middle" font-size="11.5" fill="#3b4a56">频繁</text>
+              <text x="390" y="42" text-anchor="middle" font-size="11.5" fill="#3b4a56">可能</text>
+              <text x="510" y="42" text-anchor="middle" font-size="11.5" fill="#3b4a56">偶尔</text>
+              <text x="630" y="42" text-anchor="middle" font-size="11.5" fill="#3b4a56">很少</text>
+              <text x="750" y="42" text-anchor="middle" font-size="11.5" fill="#3b4a56">极不可能</text>
+              <!-- rows -->
+              <text x="200" y="90" text-anchor="end" font-size="12" font-weight="700" fill="#a83a2f">灾难性</text>
+              <text x="200" y="166" text-anchor="end" font-size="12" font-weight="700" fill="#b9772b">危险</text>
+              <text x="200" y="242" text-anchor="end" font-size="12" font-weight="700" fill="#8a5a1c">重大</text>
+              <text x="200" y="318" text-anchor="end" font-size="12" fill="#3f7d5a">轻微</text>
+              <text x="200" y="394" text-anchor="end" font-size="12" fill="#3f7d5a">可忽略</text>
+              <!-- cells -->
+              <g stroke="#fbf9f4" stroke-width="2">
+                <rect x="230" y="60" width="110" height="66" fill="#c0503f"/><rect x="340" y="60" width="110" height="66" fill="#c0503f"/><rect x="450" y="60" width="110" height="66" fill="#d4784a"/><rect x="560" y="60" width="110" height="66" fill="#e0a24e"/><rect x="670" y="60" width="110" height="66" fill="#e8c27a"/>
+                <rect x="230" y="126" width="110" height="66" fill="#c0503f"/><rect x="340" y="126" width="110" height="66" fill="#d4784a"/><rect x="450" y="126" width="110" height="66" fill="#e0a24e"/><rect x="560" y="126" width="110" height="66" fill="#e8c27a"/><rect x="670" y="126" width="110" height="66" fill="#cfe0c4"/>
+                <rect x="230" y="192" width="110" height="66" fill="#d4784a"/><rect x="340" y="192" width="110" height="66" fill="#e0a24e"/><rect x="450" y="192" width="110" height="66" fill="#e8c27a"/><rect x="560" y="192" width="110" height="66" fill="#cfe0c4"/><rect x="670" y="192" width="110" height="66" fill="#cfe0c4"/>
+                <rect x="230" y="258" width="110" height="66" fill="#e0a24e"/><rect x="340" y="258" width="110" height="66" fill="#e8c27a"/><rect x="450" y="258" width="110" height="66" fill="#cfe0c4"/><rect x="560" y="258" width="110" height="66" fill="#cfe0c4"/><rect x="670" y="258" width="110" height="66" fill="#cfe0c4"/>
+                <rect x="230" y="324" width="110" height="66" fill="#e8c27a"/><rect x="340" y="324" width="110" height="66" fill="#cfe0c4"/><rect x="450" y="324" width="110" height="66" fill="#cfe0c4"/><rect x="560" y="324" width="110" height="66" fill="#cfe0c4"/><rect x="670" y="324" width="110" height="66" fill="#cfe0c4"/>
+              </g>
+              <!-- dots -->
+              <g font-size="10" font-weight="700" fill="#fff">
+                <circle cx="615" cy="86" r="13" fill="#7a2a22"/><text x="615" y="90" text-anchor="middle">01</text>
+                <circle cx="660" cy="100" r="13" fill="#7a2a22"/><text x="660" y="104" text-anchor="middle">02</text>
+                <circle cx="590" cy="112" r="13" fill="#7a2a22"/><text x="590" y="116" text-anchor="middle">03</text>
+                <circle cx="720" cy="86" r="13" fill="#7a2a22"/><text x="720" y="90" text-anchor="middle">04</text>
+                <circle cx="735" cy="112" r="13" fill="#7a2a22"/><text x="735" y="116" text-anchor="middle">05</text>
+                <circle cx="505" cy="96" r="13" fill="#7a2a22"/><text x="505" y="100" text-anchor="middle">06</text>
+                <circle cx="620" cy="152" r="13" fill="#8a5a1c"/><text x="620" y="156" text-anchor="middle">07</text>
+                <circle cx="660" cy="168" r="13" fill="#8a5a1c"/><text x="660" y="172" text-anchor="middle">08</text>
+                <circle cx="580" cy="158" r="13" fill="#8a5a1c"/><text x="580" y="162" text-anchor="middle">11</text>
+                <circle cx="700" cy="150" r="13" fill="#8a5a1c"/><text x="700" y="154" text-anchor="middle">12</text>
+                <circle cx="410" cy="150" r="13" fill="#8a5a1c"/><text x="410" y="154" text-anchor="middle">13</text>
+                <circle cx="760" cy="100" r="13" fill="#7a2a22"/><text x="760" y="104" text-anchor="middle">15</text>
+              </g>
+              <!-- legend -->
+              <rect x="230" y="420" width="14" height="14" fill="#c0503f"/><text x="250" y="432" font-size="11" fill="#3b4a56">高风险：需消除或强制控制</text>
+              <rect x="430" y="420" width="14" height="14" fill="#e0a24e"/><text x="450" y="432" font-size="11" fill="#3b4a56">中风险：ALARP + 监控</text>
+              <rect x="630" y="420" width="14" height="14" fill="#cfe0c4"/><text x="650" y="432" font-size="11" fill="#3b4a56">低风险：可接受</text>
+              <text x="230" y="466" font-size="11" fill="#6f7e89">编号对应表 12 的危险清单；位置为定性判断，不是定量风险值。</text>
+              <text x="230" y="486" font-size="11" fill="#6f7e89">同一格子内的多个危险以编号错位显示，避免完全重叠。</text>
+            </g>
+          </svg>
+          </div>
+          <figcaption><b>图 4 · 风险矩阵。</b>X3-F 的危险集中在“灾难性 × 很少/极不可能”格：不是概率高，而是一旦发生后果重。安全工作的重点因此是“单点消除 + 证据”，而不是“平均故障率优化”。</figcaption>
+        </figure>
+
+        <div class="filter-bar" data-filter-group style="display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 12px">
+          <button class="filter-btn on" data-filter="all" style="border:1px solid var(--line);background:var(--navy);color:#fff;padding:6px 12px;font:600 11px/1.2 var(--mono);letter-spacing:.08em;cursor:pointer">全部 16</button>
+          <button class="filter-btn" data-filter="catastrophic" style="border:1px solid var(--line);background:var(--paper-2);color:var(--ink-2);padding:6px 12px;font:600 11px/1.2 var(--mono);letter-spacing:.08em;cursor:pointer">灾难性</button>
+          <button class="filter-btn" data-filter="hazardous" style="border:1px solid var(--line);background:var(--paper-2);color:var(--ink-2);padding:6px 12px;font:600 11px/1.2 var(--mono);letter-spacing:.08em;cursor:pointer">危险</button>
+          <button class="filter-btn" data-filter="major" style="border:1px solid var(--line);background:var(--paper-2);color:var(--ink-2);padding:6px 12px;font:600 11px/1.2 var(--mono);letter-spacing:.08em;cursor:pointer">重大</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="fha-table" style="min-width:0">
+            <caption>表 12 · X3-F 功能危险清单（FHA）</caption>
+            <colgroup><col style="width:7%"><col style="width:16%"><col style="width:9%"><col style="width:16%"><col style="width:9%"><col style="width:7%"><col style="width:23%"><col style="width:13%"></colgroup>
+            <thead><tr><th>ID</th><th>危险</th><th>阶段</th><th>后果</th><th>严重度</th><th>概率</th><th>关键控制</th><th>证据状态</th></tr></thead>
+            <tbody>
+              <tr data-hazard="catastrophic"><td>H-01</td><td>非指令起飞 / 抬升</td><td>地面、维修</td><td>旋翼伤害地面人员；失控起飞</td><td><span class="badge red">灾难性</span></td><td>很少</td><td>起飞联锁、双通道锁传感、地面锁定、维修断电</td><td>要求明确；验证未公开</td></tr>
+              <tr data-hazard="catastrophic"><td>H-02</td><td>空中推力丧失（单发/相邻双发）</td><td>起飞、巡航、进近</td><td>不可控下降、硬着陆</td><td><span class="badge red">灾难性</span></td><td>很少</td><td>六旋翼余度、控制分配、电涵道偏航、包线限制</td><td>要求明确；试验未公开</td></tr>
+              <tr data-hazard="catastrophic"><td>H-03</td><td>姿态失控 / 翻转</td><td>全飞行阶段</td><td>坠地、乘员伤害</td><td><span class="badge red">灾难性</span></td><td>很少</td><td>飞控余度、传感器投票、包线保护、独立限制器</td><td>要求明确；架构未公开</td></tr>
+              <tr data-hazard="catastrophic"><td>H-04</td><td>电池热失控 / 火灾</td><td>飞行、充电、储存</td><td>火灾、有毒气体、坠机</td><td><span class="badge red">灾难性</span></td><td>极不可能</td><td>热失控抑制、传播隔离、BMS、断电、泄放、消防</td><td>要求明确；传播试验未公开</td></tr>
+              <tr data-hazard="catastrophic"><td>H-05</td><td>折叠 / 锁定机构空中失效</td><td>起飞、飞行</td><td>机臂/桨叶移位、失控</td><td><span class="badge red">灾难性</span></td><td>极不可能</td><td>机械自锁、双通道位置传感、起飞联锁、防空中解锁</td><td>要求明确；寿命/失效数据未公开</td></tr>
+              <tr data-hazard="catastrophic"><td>H-06</td><td>陆空分合夹伤 / 坠落</td><td>地面分合</td><td>人员重伤；飞行体坠落</td><td><span class="badge red">灾难性</span></td><td>偶尔</td><td>人员隔离、防夹设计、力/位置监控、急停、双人确认</td><td>标准覆盖薄弱</td></tr>
+              <tr data-hazard="hazardous"><td>H-07</td><td>能量管理失效 / 低电量</td><td>巡航、进近</td><td>迫降、硬着陆</td><td><span class="badge c">危险</span></td><td>很少</td><td>电量告警、reserve、SOC 校验、返航策略、温度补偿</td><td>要求明确；策略未公开</td></tr>
+              <tr data-hazard="hazardous"><td>H-08</td><td>导航 / 姿态感知错误</td><td>全飞行阶段</td><td>姿态/位置错误、失控</td><td><span class="badge c">危险</span></td><td>很少</td><td>IMU 投票、GNSS/气压/视觉融合、故障检测、降级</td><td>要求明确；配置未公开</td></tr>
+              <tr data-hazard="hazardous"><td>H-09</td><td>HIRF / EMI 干扰</td><td>全飞行阶段</td><td>飞控 upset、显示错误</td><td><span class="badge c">危险</span></td><td>很少</td><td>DO-160G、屏蔽/接地、滤波、功能恢复、HIRF 试验</td><td>要求明确；试验未公开</td></tr>
+              <tr data-hazard="catastrophic"><td>H-10</td><td>驾驶员失能 / 空间定向障碍</td><td>全飞行阶段</td><td>失控、坠地</td><td><span class="badge red">灾难性</span></td><td>很少</td><td>自动驾驶应急模式、姿态显示、训练、乘客协助、限制包线</td><td>人因证据未公开</td></tr>
+              <tr data-hazard="catastrophic"><td>H-11</td><td>地面人员进入旋翼区</td><td>地面、起降</td><td>割伤、死亡</td><td><span class="badge red">灾难性</span></td><td>偶尔</td><td>物理隔离、旋翼制动、地面联锁、观察员、声光警告</td><td>运行程序需核实</td></tr>
+              <tr data-hazard="hazardous"><td>H-12</td><td>超包线运行（风/夜/高度/载荷）</td><td>全飞行阶段</td><td>失控、结构超载、空域冲突</td><td><span class="badge c">危险</span></td><td>很少</td><td>包线保护、地理围栏、气象限制、重量/重心、飞行前检查</td><td>要求明确；强制力待验证</td></tr>
+              <tr data-hazard="hazardous"><td>H-13</td><td>应急着陆 / 撤离失败</td><td>应急</td><td>伤害扩大、火灾、二次伤害</td><td><span class="badge c">危险</span></td><td>很少</td><td>可控着陆、约束、吸能、应急出口、消防、救援</td><td>结构要求明确；试验未公开</td></tr>
+              <tr data-hazard="hazardous"><td>H-14</td><td>维修差错 / 未按手册</td><td>地面维修</td><td>锁未校准、FOD、软件版本错误</td><td><span class="badge c">危险</span></td><td>可能</td><td>双人复核、扭矩标记、锁见证、软件构型管理、培训</td><td>组织证据未公开</td></tr>
+              <tr data-hazard="catastrophic"><td>H-15</td><td>空中相撞</td><td>巡航、起降</td><td>坠机、第三方伤害</td><td><span class="badge red">灾难性</span></td><td>极不可能</td><td>空域隔离、目视避让、ADS-B/监视（若有）、飞行计划</td><td>运行环境依赖</td></tr>
+              <tr data-hazard="hazardous"><td>H-16</td><td>充电 / 地面火灾</td><td>地面充电</td><td>火灾、电击、设施损坏</td><td><span class="badge c">危险</span></td><td>很少</td><td>充电监控、过充保护、接地/绝缘、消防、隔离、断电</td><td>要求明确；设施标准待完善</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">概率为本文基于公开信息的定性判断，不是企业定量 FMEA 结果。证据状态分为“要求明确 / 验证未公开 / 标准覆盖薄弱 / 组织证据未公开”，用于指导下一步取证，而不是给企业打分。</p>
+
+        <div class="note risk">
+          <span class="note-k">FHA 的三个发现</span>
+          <b>① 灾难性危险大多与“单点”有关</b>：飞控、电池、锁、配电、偏航作动。它们不是“概率高”，而是“后果重、冗余难”。<br>
+          <b>② 地面阶段的危险被低估</b>：分合夹伤、旋翼区、充电火灾，后果同样是灾难性，但标准覆盖最薄。<br>
+          <b>③ 人因是主线，不是附录</b>：单飞行员、单杆操纵、模式切换、乘客干扰、维修差错——每一条都能把“设计上安全”变成“运行上不安全”。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="stpa">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">03 / STPA</div>
+          <h2>很多事故不是“零件坏了”，<br>而是“控制错了”</h2>
+          <span class="sec-en">System-theoretic process analysis: unsafe control actions and loss scenarios</span>
+        </div>
+
+        <p class="lede">FTA/FMEA 擅长回答“某个零件失效会怎样”，但它们看不见另一类危险：<b>零件都正常，控制却错了</b>。例如：锁没锁好，系统仍允许起飞；单发失效后，飞控把剩余推力全部用来保持高度，结果偏航失控；飞行员以为在手动模式，自驾却在悄悄修正。STPA 就是用来抓这类“控制交互”问题的。</p>
+
+        <h3>控制结构</h3>
+        <figure class="figure">
+          <div class="fig-scroll">
+          <svg viewBox="0 0 1100 700" role="img" aria-label="X3-F STPA 控制结构图">
+            <defs>
+              <marker id="st" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0e6b6b"/></marker>
+              <marker id="st2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b9772b"/></marker>
+            </defs>
+            <rect x="0" y="0" width="1100" height="700" fill="#fbf9f4"/>
+            <text x="22" y="28" font-family="monospace" font-size="11" fill="#6f7e89" letter-spacing="1.2">CONTROL STRUCTURE / 控制结构（本文重构，不代表实际架构）</text>
+
+            <!-- top controllers -->
+            <rect x="40" y="58" width="210" height="86" fill="#0c2636"/>
+            <text x="145" y="84" text-anchor="middle" font-family="sans-serif" font-size="13.5" font-weight="700" fill="#fff">飞行员 / Pilot</text>
+            <text x="145" y="104" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.72)">单杆 · 手动/自动 · 目视</text>
+            <text x="145" y="122" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.72)">包线意识 · 应急决策</text>
+
+            <rect x="300" y="58" width="240" height="86" fill="#0e6b6b"/>
+            <text x="420" y="84" text-anchor="middle" font-family="sans-serif" font-size="13.5" font-weight="700" fill="#fff">飞控计算机 FCC / 自驾</text>
+            <text x="420" y="104" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.78)">控制律 · 包线保护 · 模式逻辑</text>
+            <text x="420" y="122" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.78)">传感器投票 · 故障重构</text>
+
+            <rect x="590" y="58" width="200" height="86" fill="#2d5f8a"/>
+            <text x="690" y="84" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#fff">BMS / 高压配电</text>
+            <text x="690" y="104" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.78)">SOC · 温度 · 接触器</text>
+            <text x="690" y="122" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.78)">过流/过压/绝缘</text>
+
+            <rect x="840" y="58" width="220" height="86" fill="#8a5a1c"/>
+            <text x="950" y="84" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#fff">锁控制器 / 地面</text>
+            <text x="950" y="104" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.78)">展开 · 锁定 · 分合</text>
+            <text x="950" y="122" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.78)">位置传感 · 联锁</text>
+
+            <!-- actuators -->
+            <rect x="330" y="250" width="180" height="72" fill="#e8f1ed" stroke="#0e6b6b"/>
+            <text x="420" y="278" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#0e2a3a">6× ESC / 电机</text>
+            <text x="420" y="298" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#3b4a56">转速指令 · 差动推力</text>
+
+            <rect x="540" y="250" width="160" height="72" fill="#e8f1ed" stroke="#0e6b6b"/>
+            <text x="620" y="278" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#0e2a3a">电涵道</text>
+            <text x="620" y="298" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#3b4a56">偏航力矩备份</text>
+
+            <rect x="730" y="250" width="170" height="72" fill="#e8eef4" stroke="#2d5f8a"/>
+            <text x="815" y="278" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#0e2a3a">PDU / 接触器</text>
+            <text x="815" y="298" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#3b4a56">双总线 · 隔离</text>
+
+            <rect x="120" y="250" width="170" height="72" fill="#f5ecdf" stroke="#b9772b"/>
+            <text x="205" y="278" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#0e2a3a">锁作动器 / 传感器</text>
+            <text x="205" y="298" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#3b4a56">机臂 · 桨叶 · 起落架</text>
+
+            <!-- controlled processes -->
+            <rect x="300" y="480" width="220" height="76" fill="#fff" stroke="#c7bda9"/>
+            <text x="410" y="508" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#0e2a3a">姿态 / 位置 / 航迹</text>
+            <text x="410" y="528" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#3b4a56">被控过程 · 气动/惯性</text>
+
+            <rect x="560" y="480" width="200" height="76" fill="#fff" stroke="#c7bda9"/>
+            <text x="660" y="508" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#0e2a3a">推力 / 偏航力矩</text>
+            <text x="660" y="528" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#3b4a56">六桨 + 电涵道</text>
+
+            <rect x="800" y="480" width="190" height="76" fill="#fff" stroke="#c7bda9"/>
+            <text x="895" y="508" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#0e2a3a">电能 / 锁定状态</text>
+            <text x="895" y="528" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#3b4a56">电池 · 接触器 · 锁</text>
+
+            <!-- control arrows -->
+            <path d="M145 144 L145 186 L410 186 L410 246" stroke="#0e6b6b" stroke-width="2" fill="none" marker-end="url(#st)"/>
+            <text x="300" y="180" font-family="sans-serif" font-size="10.5" fill="#0e6b6b">杆量 / 模式选择 / 超控</text>
+            <path d="M420 144 L420 246" stroke="#0e6b6b" stroke-width="2" marker-end="url(#st)"/>
+            <path d="M480 422 L480 300" stroke="#0e6b6b" stroke-width="2" marker-end="url(#st)"/>
+            <text x="492" y="360" font-family="sans-serif" font-size="10.5" fill="#0e6b6b">转速 / 差动</text>
+            <path d="M620 322 L620 476" stroke="#0e6b6b" stroke-width="2" marker-end="url(#st)"/>
+            <path d="M690 144 L690 246" stroke="#2d5f8a" stroke-width="2" marker-end="url(#st)"/>
+            <path d="M815 322 L815 476" stroke="#2d5f8a" stroke-width="2" marker-end="url(#st)"/>
+            <path d="M950 144 L950 200 L205 200 L205 246" stroke="#b9772b" stroke-width="2" fill="none" marker-end="url(#st2)"/>
+            <text x="580" y="196" font-family="sans-serif" font-size="10.5" fill="#8a5a1c">展开 / 锁定 / 解锁</text>
+
+            <!-- feedback dashed -->
+            <path d="M300 518 L250 518 L250 330" stroke="#6f7e89" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#st)"/>
+            <path d="M520 518 L540 518 L540 330" stroke="#6f7e89" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#st)"/>
+            <path d="M760 518 L730 518 L730 330" stroke="#6f7e89" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#st)"/>
+            <path d="M410 300 L410 330 L420 330 L420 144" stroke="#6f7e89" stroke-width="1.5" stroke-dasharray="5 4" fill="none"/>
+            <text x="430" y="318" font-family="sans-serif" font-size="10.5" fill="#6f7e89">姿态 / 位置 / 电量 / 锁状态（反馈）</text>
+
+            <!-- external -->
+            <rect x="40" y="600" width="1020" height="72" fill="#f4efe4" stroke="#b9772b"/>
+            <text x="60" y="626" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#8a5a1c">外部约束 / External Constraints</text>
+            <text x="60" y="648" font-family="sans-serif" font-size="11.5" fill="#3b4a56">空域与飞行计划 · 起降场隔离 · 气象 · 维修与训练 · 监管沙盒 · 公众与第三方 · 保险与责任</text>
+
+            <text x="1078" y="690" text-anchor="end" font-family="monospace" font-size="10" fill="#6f7e89">Figure 5 · 实线 = 控制动作；虚线 = 反馈；本文重构</text>
+          </svg>
+          </div>
+          <figcaption><b>图 5 · X3-F 的 STPA 控制结构。</b>控制器不止飞行员：FCC、BMS/PDU、锁控制器、地面/维修、运行/监管都在发出控制动作。很多危险来自控制器之间的交互，而不是单个控制器内部。<span class="source">依据：专用条件、公开资料、课程 STPA 方法；图为本文重构。</span></figcaption>
+        </figure>
+
+        <h3>不安全控制行为（UCA）</h3>
+        <div class="table-wrap">
+          <table class="uca-table" style="min-width:0">
+            <caption>表 13 · 关键 UCA 与安全约束</caption>
+            <colgroup><col style="width:8%"><col style="width:9%"><col style="width:14%"><col style="width:12%"><col style="width:22%"><col style="width:8%"><col style="width:27%"></colgroup>
+            <thead><tr><th>ID</th><th>控制器</th><th>控制动作</th><th>UCA 类型</th><th>情境</th><th>危险</th><th>安全约束</th></tr></thead>
+            <tbody>
+              <tr><td>UCA-01</td><td>FCC</td><td>提供起飞推力</td><td>未提供联锁 / 过晚</td><td>机臂或桨叶未锁定；锁传感器故障；检查单跳过</td><td>H-05 / H-01</td><td>SC-01 未确认锁定不得起飞</td></tr>
+              <tr><td>UCA-02</td><td>FCC</td><td>分配差动推力</td><td>提供错误 / 过少</td><td>单发失效 + 高风 + 最大重量；控制分配饱和</td><td>H-02 / H-03</td><td>SC-02 失效后优先姿态/偏航，限制总推力</td></tr>
+              <tr><td>UCA-03</td><td>BMS</td><td>继续供电</td><td>切断过晚</td><td>电芯超温/过压；BMS 逻辑错误；传感器漂移</td><td>H-04</td><td>SC-04 超温/过压必须独立断电</td></tr>
+              <tr><td>UCA-04</td><td>BMS</td><td>切断供电</td><td>切断过早</td><td>SOC 估计偏低；低温；瞬间大电流</td><td>H-07</td><td>SC-03 reserve 内不得切断；SOC 多源校验</td></tr>
+              <tr><td>UCA-05</td><td>锁控制器</td><td>解锁</td><td>提供错误 / 过晚</td><td>飞行中；EMI；作动器卡滞；软件误触发</td><td>H-05</td><td>SC-05 机械自锁；空中不可解锁</td></tr>
+              <tr><td>UCA-06</td><td>自驾</td><td>保持自动模式</td><td>未提供断开</td><td>飞行员超控；模式混淆；开关卡滞</td><td>H-03 / H-10</td><td>SC-06 超控优先；一键断开；清晰模式指示</td></tr>
+              <tr><td>UCA-07</td><td>电涵道</td><td>提供偏航力矩</td><td>方向错误 / 过晚</td><td>单发失效；极性接反；控制律符号错误</td><td>H-02 / H-03</td><td>SC-07 极性/方向验证；独立监控</td></tr>
+              <tr><td>UCA-08</td><td>地面人员</td><td>进入旋翼区</td><td>过早</td><td>预飞检查；旋翼未停；沟通失败</td><td>H-11</td><td>SC-08 旋翼区物理隔离与联锁</td></tr>
+              <tr><td>UCA-09</td><td>飞行员</td><td>起飞</td><td>过早</td><td>检查单跳过；告警抑制；乘客催促</td><td>H-01 / H-05</td><td>SC-09 起飞联锁 + 独立告警</td></tr>
+              <tr><td>UCA-10</td><td>FCC</td><td>指令姿态</td><td>提供过多</td><td>IMU 故障；无独立限制器；保护功能失效</td><td>H-03</td><td>SC-10 独立包线限制器</td></tr>
+              <tr><td>UCA-11</td><td>PDU</td><td>隔离总线</td><td>隔离错误</td><td>单总线架构；接触器故障；短路</td><td>H-02</td><td>SC-11 双总线/独立接触器</td></tr>
+              <tr><td>UCA-12</td><td>维修</td><td>放行</td><td>过早 / 错误</td><td>锁传感器未校准；软件版本错误；FOD</td><td>H-05 / H-14</td><td>SC-12 双人复核 + 构型管理</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>五个损失场景：把 UCA 串成“事故路径”</h3>
+        <div class="grid g2" style="margin:20px 0 8px">
+          <div class="card card-risk"><span class="tag">Scenario 01</span><h4>未锁定的起飞</h4><p>机臂锁止销因沙尘未完全到位 → 位置传感器仍输出“已锁定”（单通道、无机械确认）→ 起飞联锁未触发 → 飞行员按检查单目视确认，但视角被桨叶遮挡 → 起飞后振动使锁销退出 → 机臂移位、桨叶碰撞 → 失控。</p><p class="small muted"><b>关键：</b>传感器不是“真相”，机械自锁 + 双通道 + 独立联锁才是。</p></div>
+          <div class="card card-risk"><span class="tag">Scenario 02</span><h4>单发失效后的“正确错误”</h4><p>最大重量、强风、单发失效 → FCC 为保持高度，把剩余五桨推到饱和 → 偏航力矩不足 → 电涵道此时故障/未启动 → 姿态发散 → 飞行员试图手动修正，但单杆权限与自驾冲突 → 坠地。</p><p class="small muted"><b>关键：</b>“保持高度”不是唯一优先级；失效后首先要保持可控姿态，再谈高度。</p></div>
+          <div class="card card-risk"><span class="tag">Scenario 03</span><h4>被高估的电量</h4><p>低温 + 大电流 → 电芯内阻上升、可用容量下降 → BMS 的 SOC 估算偏高 → 飞行员看到“还有 30%”继续巡航 → 实际电量骤降 → 告警触发时已无法回到起降场 → 迫降在障碍物区。</p><p class="small muted"><b>关键：</b>SOC 不是电量，是估算；reserve 必须按最坏温度/老化/风修正。</p></div>
+          <div class="card card-risk"><span class="tag">Scenario 04</span><h4>“我以为我在手动”</h4><p>飞行员按下模式切换，但开关卡滞/软件未响应 →  display 仍显示“手动” → 飞行员松开杆，自驾却保持高度/航向 → 飞行员发现漂移，反向修正 → 自驾与手动输入叠加 → 姿态过冲 → 低空失控。</p><p class="small muted"><b>关键：</b>模式指示不能只靠开关位置；要有独立的模式状态与超控逻辑。</p></div>
+          <div class="card card-risk"><span class="tag">Scenario 05</span><h4>旋翼区里的地面人员</h4><p>预飞检查时，地面人员从右侧接近检查起落架 → 飞行员在座舱内做检查单，未看到 → 旋翼开始怠速/旋转 → 地面人员被吸入/割伤 → 紧急关车，但旋翼惯性仍在。</p><p class="small muted"><b>关键：</b>旋翼区需要物理隔离 + 地面联锁 + 观察员，不能靠“喊一声”。</p></div>
+          <div class="card card-warn"><span class="tag">Scenario 06</span><h4>被“正常”掩盖的热失控</h4><p>充电时单电芯微短路 → 温度缓慢上升，未达到 BMS 告警阈值 → 气体在 pack 内积聚 → 达到燃点 → 热失控传播 → 车辆/机库火灾。</p><p class="small muted"><b>关键：</b>BMS 是探测器，不是防火墙；传播试验、泄放设计、消防和隔离才是最后屏障。</p></div>
+        </div>
+
+        <h3>从安全约束到架构与验证</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 14 · 安全约束的落地</caption>
+            <thead><tr><th>约束</th><th>架构 / 设计特征</th><th>验证方法</th></tr></thead>
+            <tbody>
+              <tr><td>SC-01 未确认锁定不得起飞</td><td>双通道位置传感 + 机械自锁 + 独立起飞联锁；告警不可抑制</td><td>故障注入（传感器卡滞/错位）、振动试验、联锁 HIL、地面试验</td></tr>
+              <tr><td>SC-02 单发失效后保持可控</td><td>控制分配优先级（姿态/偏航 &gt; 高度）、推力限制、电涵道备份</td><td>单发失效飞行试验、HIL、蒙特卡洛风/重量组合</td></tr>
+              <tr><td>SC-03 reserve 内不断电</td><td>多源 SOC 估算、温度/老化修正、硬性 reserve、返航策略</td><td>低温/老化电池台架、飞行剖面试验、故障注入</td></tr>
+              <tr><td>SC-04 超温/过压独立断电</td><td>独立于软件的硬件保护、接触器、熔断器、服务断开</td><td>过充/短路/热失控试验、DO-311A、绝缘/耐压测试</td></tr>
+              <tr><td>SC-05 空中不可解锁</td><td>机械自锁（弹簧/销）、双线圈、失电锁定、位置反馈</td><td>锁寿命试验、振动/冲击、EMI、故障注入</td></tr>
+              <tr><td>SC-06 超控优先</td><td>飞行员输入优先、一键断开、独立模式状态、清晰告警</td><td>HIL 人机在环、模式混淆试验、飞行试验</td></tr>
+              <tr><td>SC-10 独立包线限制</td><td>独立于主 FCC 的限制器；姿态/速率/过载/速度限制</td><td>故障注入、极限包线试飞、独立监控验证</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note">
+          <span class="note-k">STPA 的价值</span>
+          <b>它把“人、软件、接口、程序”放进了同一张控制图。</b> FTA 会问“锁传感器失效的概率是多少”，STPA 会问“锁传感器失效时，谁还会相信它？检查单、告警、联锁、飞行员之间有没有独立的第二道防线？” 对 X3-F 这种“单飞行员 + 新接口 + 强人因”的产品，后者往往更致命。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="safety-architecture">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">04 / Architecture</div>
+          <h2>先消灭单点，再谈余度</h2>
+          <span class="sec-en">Eliminate single points before counting redundant channels</span>
+        </div>
+
+        <p class="lede">安全架构的第一原则不是“多套备份”，而是<b>“任何单点失效都不能导致灾难”</b>。专用条件已经把这句话写进了三条要求：BMS、高压配电、飞控系统都不得由单点失效导致灾难性失效。问题是：单点在哪里？备份是否独立？监控能否发现？失效方向是否安全？</p>
+
+        <h3>六条架构原则</h3>
+        <div class="grid g2" style="margin:20px 0 8px">
+          <div class="card"><span class="tag">Principle 01</span><h4>消除优先于冗余</h4><p>能通过设计消除的危险，不要用余度去管理。例如：机械自锁比“双传感器 + 告警”更可靠；防呆插头比“带电插拔告警”更可靠；物理隔离比“软件联锁”更可靠。</p></div>
+          <div class="card"><span class="tag">Principle 02</span><h4>独立性决定余度价值</h4><p>两套同源、同供电、同软件、同供应商的通道，不是余度，是“共同失效的复制品”。独立性要覆盖：电源、时钟、传感器、软件、执行器、热/机械路径。</p></div>
+          <div class="card"><span class="tag">Principle 03</span><h4>失效方向要安全</h4><p>失去动力时，多旋翼不能像固定翼那样滑翔；因此飞控/电源必须“失效后可工作”或“失效后可控下降”，而不是“失效即自由落体”。锁机构必须“失电锁定”，而不是“失电解锁”。</p></div>
+          <div class="card"><span class="tag">Principle 04</span><h4>监控要有覆盖</h4><p>余度只有在故障被检测、被隔离、被重构时才有效。监控覆盖率、检测时间、误报率，要和失效后果匹配；不能把“有告警”当成“有保护”。</p></div>
+          <div class="card"><span class="tag">Principle 05</span><h4>人必须能接管</h4><p>自动驾驶、包线保护、自动返航都可能与飞行员意图冲突。权限设计要明确：谁优先、如何断开、断开后飞机处于什么状态、如何告警。</p></div>
+          <div class="card"><span class="tag">Principle 06</span><h4>降级要可理解</h4><p>失效后不是“还能飞”就够了，而是飞行员要知道“现在还能做什么、不能做什么、还剩多少时间”。降级包线、剩余电量、可用操纵面，必须一眼可读。</p></div>
+        </div>
+
+        <h3>候选安全架构（基于公开要求的重构，不代表企业实际方案）</h3>
+        <div class="table-wrap">
+          <table style="min-width:900px">
+            <caption>表 15 · 关键功能的候选架构与审查点</caption>
+            <thead><tr><th>功能</th><th>候选架构</th><th>为什么</th><th>审查时要问</th></tr></thead>
+            <tbody>
+              <tr><td><b>飞行控制</b></td><td>2oo2 + 独立监控，或 2oo3；双通道独立电源；异构硬件/软件；独立包线限制器</td><td>单点失效不得灾难；2oo2 需要高覆盖监控，2oo3 可容忍一次误判</td><td>两通道是否同源？监控能否覆盖危险失效？限制器是否独立？</td></tr>
+              <tr><td><b>电池/配电</b></td><td>双 pack 或分段 pack + 隔离；BMS 1oo2；独立接触器/熔断器；热障与泄放</td><td>热失控与断电是灾难性单点；隔离可阻止传播</td><td>单 pack 失效能否维持可控着陆？传播试验是否覆盖？</td></tr>
+              <tr><td><b>推力</b></td><td>6 旋翼；单发失效可控；相邻双发失效需评估；控制分配优先级</td><td>多旋翼的余度来自数量，但受总功率/重量限制</td><td>最大重量/高风下单发失效是否可控？双发失效呢？</td></tr>
+              <tr><td><b>偏航</b></td><td>差动推力 + 电涵道备份；独立控制路径；极性/方向监控</td><td>单发失效后偏航力矩不足是典型失控路径</td><td>电涵道是否独立供电/控制？失效时能否被检测？</td></tr>
+              <tr><td><b>感知</b></td><td>IMU 2oo3；气压 2oo2；GNSS + 视觉/地磁辅助；故障检测与隔离</td><td>姿态/高度错误会直接导致失控</td><td>传感器共模（振动/温度/EMI）是否分析？</td></tr>
+              <tr><td><b>折叠/锁定</b></td><td>机械自锁 + 双通道位置传感 + 起飞联锁；失电锁定；空中不可解锁</td><td>未锁定起飞/空中解锁都是灾难性</td><td>传感器能否独立验证机械到位？磨损/沙尘/冰是否覆盖？</td></tr>
+              <tr><td><b>电源</b></td><td>双总线、独立接触器、熔断器、服务断开、绝缘监测</td><td>单点短路/接触器故障可能切断全部推力</td><td>单总线失效是否导致全部电机失电？</td></tr>
+              <tr><td><b>人机/告警</b></td><td>模式独立指示、三级告警、语音+视觉+触觉、超控优先</td><td>模式混淆与告警抑制是人为因素主因</td><td>告警能否被抑制？模式状态是否来自独立传感器？</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note warn">
+          <span class="note-k">“余度剧场”</span>
+          <b>两套相同的飞控、两套相同的软件、两套接在同一电池上的电源</b>——看上去是“双余度”，实际上是“双份共同失效”。真正的余度要证明独立性：不同电源、不同物理路径、不同软件/硬件、不同失效模式。否则，余度数量越多，重量和成本越高，安全性却没有同比例提升。
+        </div>
+
+        <h3>用 FTA 看“单点是否真的被消灭”</h3>
+        <p>下面是一棵简化的故障树。它不是为了给出 X3-F 的精确失效概率，而是为了回答一个架构问题：<b>顶层事件的主要贡献，是“单点”还是“多重失效”？</b> 如果是单点，那么再高的零件可靠性也救不了；如果不是单点，才轮到余度和概率分配。</p>
+
+        <figure class="figure">
+          <div class="fig-scroll">
+          <svg viewBox="0 0 1100 560" role="img" aria-label="X3-F 简化故障树">
+            <rect x="0" y="0" width="1100" height="560" fill="#fbf9f4"/>
+            <text x="22" y="26" font-family="monospace" font-size="11" fill="#6f7e89" letter-spacing="1.2">SIMPLIFIED FAULT TREE / 简化故障树（仅示逻辑，完整树需企业数据）</text>
+            <!-- top -->
+            <rect x="370" y="44" width="360" height="56" fill="#0c2636"/>
+            <text x="550" y="68" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#fff">可控应急着陆能力丧失</text>
+            <text x="550" y="87" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="rgba(255,255,255,.7)">乘员严重伤害 / 死亡 / 第三方不可接受风险</text>
+            <!-- OR gate -->
+            <path d="M550 100 L550 118" stroke="#0c2636" stroke-width="1.5"/>
+            <path d="M520 118 Q550 160 580 118" fill="none" stroke="#a83a2f" stroke-width="2"/>
+            <text x="550" y="150" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#a83a2f">OR</text>
+            <!-- bus -->
+            <path d="M130 172 L970 172" stroke="#0c2636" stroke-width="1.5"/>
+            <path d="M550 160 L550 172" stroke="#0c2636" stroke-width="1.5"/>
+            <!-- branch connectors -->
+            <path d="M130 172 L130 196" stroke="#0c2636" stroke-width="1.5"/>
+            <path d="M400 172 L400 196" stroke="#0c2636" stroke-width="1.5"/>
+            <path d="M670 172 L670 196" stroke="#0c2636" stroke-width="1.5"/>
+            <path d="M940 172 L940 196" stroke="#0c2636" stroke-width="1.5"/>
+            <!-- branches -->
+            <g font-family="sans-serif">
+              <rect x="30" y="196" width="200" height="300" fill="#f4efe4" stroke="#c7bda9"/>
+              <text x="130" y="222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0e2a3a">G1 空中失控</text>
+              <rect x="45" y="240" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="130" y="258" text-anchor="middle" font-size="10.5" fill="#17222b">FCC 单点失效</text><text x="130" y="273" text-anchor="middle" font-size="9.5" fill="#6f7e89">2×10⁻⁶ / FH（假设）</text>
+              <rect x="45" y="292" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="130" y="310" text-anchor="middle" font-size="10.5" fill="#17222b">传感器投票失效</text><text x="130" y="325" text-anchor="middle" font-size="9.5" fill="#6f7e89">5×10⁻⁷ / FH</text>
+              <rect x="45" y="344" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="130" y="362" text-anchor="middle" font-size="10.5" fill="#17222b">驾驶员失能 / 空间定向障碍</text><text x="130" y="377" text-anchor="middle" font-size="9.5" fill="#6f7e89">5×10⁻⁶ / FH</text>
+              <rect x="45" y="396" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="130" y="414" text-anchor="middle" font-size="10.5" fill="#17222b">电涵道偏航失效</text><text x="130" y="429" text-anchor="middle" font-size="9.5" fill="#6f7e89">1×10⁻⁵ / FH</text>
+              <text x="130" y="470" text-anchor="middle" font-size="9.5" fill="#a83a2f">单点项：4</text>
+
+              <rect x="300" y="196" width="200" height="300" fill="#f4efe4" stroke="#c7bda9"/>
+              <text x="400" y="222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0e2a3a">G2 推力 / 能源丧失</text>
+              <rect x="315" y="240" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="400" y="258" text-anchor="middle" font-size="10.5" fill="#17222b">相邻双发失效</text><text x="400" y="273" text-anchor="middle" font-size="9.5" fill="#6f7e89">1×10⁻⁸ / FH（AND）</text>
+              <rect x="315" y="292" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="400" y="310" text-anchor="middle" font-size="10.5" fill="#17222b">电池失去供电</text><text x="400" y="325" text-anchor="middle" font-size="9.5" fill="#6f7e89">2×10⁻⁶ / FH</text>
+              <rect x="315" y="344" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="400" y="362" text-anchor="middle" font-size="10.5" fill="#17222b">高压配电单点</text><text x="400" y="377" text-anchor="middle" font-size="9.5" fill="#6f7e89">1×10⁻⁶ / FH</text>
+              <rect x="315" y="396" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="400" y="414" text-anchor="middle" font-size="10.5" fill="#17222b">接触器/熔断器故障</text><text x="400" y="429" text-anchor="middle" font-size="9.5" fill="#6f7e89">5×10⁻⁷ / FH</text>
+              <text x="400" y="470" text-anchor="middle" font-size="9.5" fill="#a83a2f">单点项：3</text>
+
+              <rect x="570" y="196" width="200" height="300" fill="#f4efe4" stroke="#c7bda9"/>
+              <text x="670" y="222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0e2a3a">G3 结构 / 火灾</text>
+              <rect x="585" y="240" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="670" y="258" text-anchor="middle" font-size="10.5" fill="#17222b">折叠锁空中失效</text><text x="670" y="273" text-anchor="middle" font-size="9.5" fill="#6f7e89">2×10⁻⁶ / FH</text>
+              <rect x="585" y="292" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="670" y="310" text-anchor="middle" font-size="10.5" fill="#17222b">机臂/桨叶结构失效</text><text x="670" y="325" text-anchor="middle" font-size="9.5" fill="#6f7e89">5×10⁻⁷ / FH</text>
+              <rect x="585" y="344" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="670" y="362" text-anchor="middle" font-size="10.5" fill="#17222b">电池热失控</text><text x="670" y="377" text-anchor="middle" font-size="9.5" fill="#6f7e89">5×10⁻⁷ / FH</text>
+              <rect x="585" y="396" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="670" y="414" text-anchor="middle" font-size="10.5" fill="#17222b">高压电弧/火灾</text><text x="670" y="429" text-anchor="middle" font-size="9.5" fill="#6f7e89">1×10⁻⁷ / FH</text>
+              <text x="670" y="470" text-anchor="middle" font-size="9.5" fill="#a83a2f">单点项：4</text>
+
+              <rect x="840" y="196" width="200" height="300" fill="#f4efe4" stroke="#c7bda9"/>
+              <text x="940" y="222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0e2a3a">G4 外部 / 运行</text>
+              <rect x="855" y="240" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="940" y="258" text-anchor="middle" font-size="10.5" fill="#17222b">超包线风/天气</text><text x="940" y="273" text-anchor="middle" font-size="9.5" fill="#6f7e89">5×10⁻⁶ / FH</text>
+              <rect x="855" y="292" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="940" y="310" text-anchor="middle" font-size="10.5" fill="#17222b">空中相撞</text><text x="940" y="325" text-anchor="middle" font-size="9.5" fill="#6f7e89">1×10⁻⁷ / FH</text>
+              <rect x="855" y="344" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="940" y="362" text-anchor="middle" font-size="10.5" fill="#17222b">HIRF / EMI</text><text x="940" y="377" text-anchor="middle" font-size="9.5" fill="#6f7e89">1×10⁻⁷ / FH</text>
+              <rect x="855" y="396" width="170" height="42" fill="#fff" stroke="#dcd5c6"/><text x="940" y="414" text-anchor="middle" font-size="10.5" fill="#17222b">地面第三方伤害</text><text x="940" y="429" text-anchor="middle" font-size="9.5" fill="#6f7e89">1×10⁻⁶ / FH</text>
+              <text x="940" y="470" text-anchor="middle" font-size="9.5" fill="#a83a2f">单点项：2</text>
+            </g>
+            <text x="550" y="528" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#6f7e89">注：λ 为本文假设的教学参数，用于展示“单点主导”的结构，不代表 X3-F 的真实失效概率。</text>
+          </svg>
+          </div>
+          <figcaption><b>图 6 · 简化故障树。</b>顶层事件由四条分支通过 OR 门相连；每条分支下的基本事件并行。本文假设的参数下，单点项贡献超过 90%——这意味着安全架构的首要任务不是“提高零件可靠性”，而是“把单点变成非单点”。</figcaption>
+        </figure>
+
+        <div class="table-wrap">
+          <table>
+            <caption>表 16 · 两种架构假设下的顶层事件量级（教学算例）</caption>
+            <thead><tr><th>架构假设</th><th>单点项贡献</th><th>多重失效项</th><th>顶层事件量级</th><th>满足 1e-6？</th></tr></thead>
+            <tbody>
+              <tr><td><b>A · 公开信息下的“未缓解”假设</b><br><span class="small muted">单 FCC、单电池、单总线、单锁传感、无独立限制器</span></td><td>约 2.6×10⁻⁵ / FH</td><td>约 10⁻⁸ / FH</td><td><span class="tnum">≈2.6×10⁻⁵</span></td><td>否（高一个量级）</td></tr>
+              <tr><td><b>B · 目标架构假设</b><br><span class="small muted">2oo3 FCC、双 pack/隔离、双总线、双锁传感+机械自锁、独立限制器</span></td><td>约 1.1×10⁻⁶ / FH</td><td>约 10⁻⁹ / FH</td><td><span class="tnum">≈1.1×10⁻⁶</span></td><td>接近；仍需 ALARP 论证</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">这是“架构敏感性”算例，不是 X3-F 的定量风险评估。参数为本文假设，目的是展示：<b>把单点消除后，顶层事件可以下降一个数量级以上；但仅靠零件可靠性提升，无法达到同样的效果。</b> 真实 FTA 必须基于企业设计数据、失效模式、共因分析和试验证据。</p>
+
+        <div class="pull">
+          余度不是“多一套”，而是“少一个共同失效”。
+          <small>如果两套通道共享电池、软件、传感器或维修差错，它们仍然是同一个单点。</small>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="hardware">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">05 / Hardware</div>
+          <h2>失效不是抽象的，<br>它落在一个个零件上</h2>
+          <span class="sec-en">Component failure modes, detection, and mitigation</span>
+        </div>
+
+        <p class="lede">硬件安全设计的目标不是“零件不坏”，而是“坏了之后，系统仍然安全”。对 X3-F 来说，最关键的硬件不是旋翼，而是<b>电池、锁、飞控、配电</b>这四类“单点一旦失效就可能灾难”的部件。下面这张表是审查清单，不是企业 FMEA。</p>
+
+        <div class="table-wrap">
+          <table style="min-width:1000px">
+            <caption>表 17 · 关键硬件的失效模式与缓解</caption>
+            <thead><tr><th>部件</th><th>典型失效模式</th><th>局部影响</th><th>系统影响</th><th>探测</th><th>缓解</th></tr></thead>
+            <tbody>
+              <tr><td><b>电机</b></td><td>绕组短路/断路、轴承卡滞、退磁、过热</td><td>推力下降/丧失、扭矩异常</td><td>不对称推力、偏航/姿态失控</td><td>转速、电流、温度、振动</td><td>六旋翼余度、控制分配、过温降额、隔离</td></tr>
+              <tr><td><b>ESC</b></td><td>功率管短路、驱动失效、通信丢失</td><td>电机停转/飞车</td><td>单发失效、总线过流</td><td>电流/温度/转速反馈</td><td>独立熔断、冗余通信、失效隔离</td></tr>
+              <tr><td><b>桨叶</b></td><td>裂纹、雷击/冲击损伤、动平衡破坏</td><td>振动、推力损失</td><td>结构疲劳、桨叶脱落</td><td>振动、目视、NDI</td><td>疲劳寿命、损伤容限、桨叶包容/隔离</td></tr>
+              <tr><td><b>电芯</b></td><td>内短路、过充、过放、热失控</td><td>局部高温、产气</td><td>pack 火灾、断电</td><td>电压/温度/气体/压力</td><td>热障、泄放、熔断、隔离、传播抑制</td></tr>
+              <tr><td><b>BMS</b></td><td>SOC/SOH 估算错误、采样失效、逻辑错误</td><td>误告警/漏告警</td><td>过早断电/过晚保护</td><td>多源采样、交叉校验、自检</td><td>1oo2、独立硬件保护、温度补偿</td></tr>
+              <tr><td><b>PDU/接触器</b></td><td>触点粘连、拒动、短路</td><td>总线失电/无法隔离</td><td>全部推力丧失/火灾</td><td>电流/电压/触点状态</td><td>双总线、独立接触器、熔断器、服务断开</td></tr>
+              <tr><td><b>FCC</b></td><td>CPU/内存故障、电源跌落、软件跑飞</td><td>控制律错误/输出冻结</td><td>姿态失控</td><td>看门狗、比较器、心跳</td><td>2oo2/2oo3、异构、独立电源、监控</td></tr>
+              <tr><td><b>IMU</b></td><td>零偏漂移、饱和、振动耦合</td><td>姿态估计错误</td><td>失控/超包线</td><td>多源投票、残差监测</td><td>2oo3、温度补偿、减振、GNSS/视觉辅助</td></tr>
+              <tr><td><b>GNSS</b></td><td>多径、干扰、欺骗、失锁</td><td>位置/速度错误</td><td>偏航/返航错误</td><td>一致性检查、信号质量</td><td>多星座、惯导组合、目视/地理围栏</td></tr>
+              <tr><td><b>锁作动器</b></td><td>卡滞、推力不足、失电</td><td>无法展开/锁定</td><td>未锁定起飞/无法收纳</td><td>位置、电流、时间</td><td>失电锁定、手动应急、双线圈、防卡设计</td></tr>
+              <tr><td><b>锁传感器</b></td><td>卡滞、错位、污染</td><td>误报“已锁定”</td><td>未锁定起飞</td><td>双通道、机械指示</td><td>独立传感、机械自锁、起飞联锁</td></tr>
+              <tr><td><b>电涵道</b></td><td>风扇/电机失效、极性错误、控制失效</td><td>偏航力矩不足/反向</td><td>单发失效后失控</td><td>转速、电流、方向</td><td>独立供电/控制、极性验证、监控</td></tr>
+              <tr><td><b>结构</b></td><td>复材分层、接头疲劳、冲击损伤</td><td>刚度下降、裂纹扩展</td><td>机臂/机身失效</td><td>目视、NDI、应变/振动</td><td>损伤容限、疲劳试验、检查大纲、修理方案</td></tr>
+              <tr><td><b>座椅/约束</b></td><td>安全带失效、座椅变形、锚点失效</td><td>乘员约束不足</td><td>应急着陆伤害</td><td>目视、功能检查</td><td>9g/4.5g 设计、单点脱扣、锚点系数、试验</td></tr>
+              <tr><td><b>显示/告警</b></td><td>黑屏、错误模式、告警抑制</td><td>飞行员失去状态</td><td>误操作/失控</td><td>自检、冗余显示</td><td>独立模式指示、三级告警、语音/触觉备份</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>电池：最危险的单点，也是最难证明的“非单点”</h3>
+        <p>专用条件对 BMS 和高压配电提出了“不得由单点失效导致灾难性失效”，但对电池包本身，要求是“抑制热失控、防止传播、保护乘员”。这两句话的差别很重要：<b>BMS 可以断电，但热失控一旦开始，断电并不能让它停下来。</b> 电池安全的核心不是“检测”，而是“阻断传播 + 保护乘员 + 给撤离争取时间”。</p>
+        <p>热失控的典型链条是：机械/电气/热滥用 → SEI 分解 → 产气 → 隔膜崩溃 → 内短路 → 温度/压力正反馈 → 相邻电芯传播。对 X3-F 这种 880&nbsp;kg、双座、低空飞行的产品，最危险的场景不是巡航，而是<b>坠撞后的内部短路、充电时的单电芯微短路、以及高温/沙尘环境下的散热失效</b>。</p>
+        <div class="grid g3" style="margin:18px 0 8px">
+          <div class="card card-warn"><span class="tag">Design</span><h4>传播抑制</h4><p>电芯间热障、泄压通道、模块隔离、阻燃材料、定向排气。目标不是“不着火”，而是“着火后不蔓延、不喷向乘员”。</p></div>
+          <div class="card card-warn"><span class="tag">Detection</span><h4>多物理量探测</h4><p>电压、温度、气体、压力、烟雾；BMS 只是其中一层。对微短路，气体/压力往往比温度更早。</p></div>
+          <div class="card card-warn"><span class="tag">Protection</span><h4>断电与消防</h4><p>独立于软件的硬件保护、接触器、熔断器、服务断开；灭火以“冷却”为主，不是“隔绝氧气”。</p></div>
+        </div>
+        <p>验证上，最有说服力的不是“单体针刺通过”，而是<b>整包传播试验 + 坠撞后完整性 + 充电滥用 + 高温/低温循环</b>。这些证据目前没有公开。对审查者而言，应该直接问：<b>“单电芯热失控后，pack 是否在 5 分钟内把热量/火焰限制在模块内？乘员舱是否保持可呼吸、可撤离？”</b></p>
+
+        <h3>锁：传感器可以坏，机械锁不能“假锁”</h3>
+        <p>折叠/锁定机构是 X3-F 最独特、也最容易被低估的安全件。它同时是<b>机械件、电气件、人因件</b>：机械上要承受飞行载荷和振动；电气上要告诉系统“锁好了”；人因上要让飞行员在起飞前一眼确认。专用条件要求：未展开/未锁住时起飞前告警；必须防止锁定机构在飞行中失效；转子锁必须防止在空中锁定。</p>
+        <p>“双通道位置传感 + 机械自锁 + 起飞联锁 + 独立告警”是本文建议的最低组合。传感器可以坏，机械锁不能假锁；告警可以被忽略，联锁不能。锁的验证不能只看 FMEA，必须做<b>寿命试验、振动/冲击、沙尘/冰、误操作、故障注入</b>——尤其是“锁销未到位但传感器显示到位”这种共因失效。</p>
+
+        <h3>高压与结构：两个“看起来不像航空”的问题</h3>
+        <p>高压安全是汽车行业熟悉的题目，但搬到飞行器上，多了三个变量：<b>坠撞后的绝缘失效、涉水/雨水、维修时的带电操作</b>。设计上要有绝缘监测、互锁、服务断开、LOTO（挂牌上锁）、电弧防护；运行上要有“充电时人员不在舱内”“维修前验电”的程序。</p>
+        <p>结构安全则是典型的航空题目：复材的允许值、冲击损伤、疲劳、湿热老化、修理。X3-F 的重量预算很紧，折叠接头又是疲劳热点；如果为了减重牺牲了检查可达性，后果会在服役阶段才出现。专用条件要求主要结构“便于检查”，这不是建议，是持续适航的前提。</p>
+
+        <div class="note risk">
+          <span class="note-k">硬件审查的三个“不要”</span>
+          <b>不要用 BMS 代替电池安全</b>：BMS 是探测器，不是防火墙。<br>
+          <b>不要用传感器代替机械锁</b>：位置传感可以骗人，机械自锁不会。<br>
+          <b>不要用 FMEA 的 RPN 代替工程判断</b>：RPN 会掩盖“低频但灾难”的单点，必须先看严重度，再看概率。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="software">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">06 / Software &amp; Autonomy</div>
+          <h2>最难的 bug，是“系统认为自己做对了”</h2>
+          <span class="sec-en">Flight control software, envelope protection, SOTIF, cybersecurity, and human factors</span>
+        </div>
+
+        <p class="lede">X3-F 的飞控不是“把杆量映射成转速”这么简单。它要在六旋翼、单发失效、阵风、低电量、模式切换、包线保护之间做实时决策。软件的危险往往不是“崩溃”，而是<b>在边界条件下做了一个合理但错误的选择</b>。这类问题，FTA 抓不到，STPA 和 SOTIF 才能抓到。</p>
+
+        <div class="table-wrap">
+          <table style="min-width:940px">
+            <caption>表 18 · 飞控/自驾软件的关键功能与失效</caption>
+            <thead><tr><th>功能</th><th>潜在失效</th><th>触发条件</th><th>后果</th><th>缓解 / 验证</th></tr></thead>
+            <tbody>
+              <tr><td>控制律</td><td>增益错误、积分饱和、模式切换瞬态</td><td>重量/风/失效组合</td><td>姿态过冲/振荡</td><td>包线内蒙特卡洛、HIL、试飞</td></tr>
+              <tr><td>控制分配</td><td>单发失效后分配饱和、优先级错误</td><td>最大重量 + 高风</td><td>偏航/姿态失控</td><td>失效试验、分配算法验证、限制总推力</td></tr>
+              <tr><td>包线保护</td><td>限制器与主控冲突、保护过强/过弱</td><td>接近姿态/速度/过载限制</td><td>无法避障/超包线</td><td>独立限制器、优先级验证、飞行员超控</td></tr>
+              <tr><td>传感器投票</td><td>错误投票、故障未隔离</td><td>IMU/GNSS 故障、振动</td><td>姿态错误</td><td>2oo3、残差监测、故障注入</td></tr>
+              <tr><td>模式逻辑</td><td>模式混淆、指示错误、切换卡滞</td><td>飞行员操作、开关故障</td><td>误操作/失控</td><td>独立模式状态、清晰告警、HIL 人因测试</td></tr>
+              <tr><td>自动返航/应急</td><td>返航路径撞障、电量不足、风估计错误</td><td>低电量/失联/驾驶员失能</td><td>可控着陆失败</td><td>路径规划、能量模型、地理围栏、人工接管</td></tr>
+              <tr><td>显示/告警</td><td>告警抑制、优先级错误、黑屏</td><td>多故障并发</td><td>飞行员失去状态</td><td>三级告警、语音/触觉备份、冗余显示</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        
+
+        <h3>保证等级：LSA 不等于“低保证”</h3>
+        <p>专用条件没有直接引用 DO-178C，但“飞控单点失效不得导致灾难性”这条要求，实际上要求软件/硬件达到很高的开发保证水平。本文建议的讨论起点是：<b>主飞控 DAL B、自驾/显示 DAL C、非安全相关功能 DAL D</b>；具体等级应由 FHA/PSSA 分配，并与局方协商。DAL 不是“贴标签”，它对应的是需求追溯、结构覆盖、独立验证、配置管理、工具鉴定等一整套证据。</p>
+        <p>对 LSA 而言，全部按 DAL A 做既不现实也不必要；但把“单点不得灾难”的功能降到 DAL D，则是自相矛盾。关键是<b>按功能失效后果分配保证等级</b>，而不是按产品类别“一刀切”。</p>
+
+        <h3>包线保护：保护本身也可能成为危险</h3>
+        <p>专用条件要求飞控具备姿态角限制、偏航角变化率限制、法向过载限制、速度限制，并且保护启动要平滑、优先级明确、不能产生不利耦合。这些要求背后有一个悖论：<b>保护功能越强，飞行员越难在紧急情况下超出限制去避障。</b> 例如，飞机接近姿态限制时，飞行员为了避开障碍物需要更大的坡度，但保护功能把坡度限制住了；或者，保护功能自动改平，却把飞机推向了另一个障碍物。</p>
+        <p>因此，包线保护的设计必须回答：<b>谁有最终权限？保护能否被超控？超控后告警是否清晰？保护失效时是否降级到“直接法则”？</b> 这些问题没有标准答案，必须通过场景分析和人因试验来验证。</p>
+
+        <h3>SOTIF：没有故障，也会不安全</h3>
+        <p>预期功能安全（SOTIF）处理的是“系统没有故障，但性能不足或可预见误用”导致的风险。对 X3-F，典型的 SOTIF 场景包括：</p>
+        <ul>
+          <li><b>GNSS 多径/遮挡</b>：山谷、建筑、树林边缘；定位漂移导致偏航或返航错误。</li>
+          <li><b>气压高度误差</b>：地面效应、阵风、温度梯度；低高度悬停时高度判断偏差。</li>
+          <li><b>沙尘/高温</b>：空速管/传感器堵塞、电机/电池降额、视界下降。</li>
+          <li><b>阳光/反光</b>：270° 座舱的视野优势，也可能带来眩光和视觉错觉。</li>
+          <li><b>振动</b>：旋翼/机体振动耦合到 IMU，导致姿态估计漂移。</li>
+          <li><b>人的误用</b>：超风速起飞、绕过告警、把“自动”当成“自动驾驶”、乘客干扰操纵。</li>
+        </ul>
+        <p>SOTIF 的验证不能只靠“正常飞行”，而要靠<b>场景库 + 边界测试 + 人因试验 + 运行数据回灌</b>。对 X3-F 这种新品类，场景库的建设比单次试飞更重要。</p>
+
+        <h3>信息安全：攻击面比想象中小，但不是零</h3>
+        <p>X3-F 是有人驾驶、目视飞行，没有依赖外部数据链的自主飞行，这降低了远程攻击的风险；但它仍然有软件更新、调试接口、GNSS、充电通信、维修设备等攻击面。GNSS 欺骗/干扰、恶意固件、维修笔记本感染、供应链植入，都是现实威胁。建议参考 DO-326A/DO-356A 和 ISO/SAE 21434，建立<b>威胁分析（TARA）、安全启动、签名更新、调试口保护、供应链安全</b>的最小闭环。</p>
+
+        <div class="note">
+          <span class="note-k">软件安全的优先级</span>
+          <b>第一，控制分配与失效重构</b>（单发失效后还能不能控制）。<br>
+          <b>第二，模式逻辑与权限</b>（飞行员是否知道自己在什么模式、能否接管）。<br>
+          <b>第三，包线保护与能量管理</b>（保护是否会把飞机推向更危险的状态）。<br>
+          <b>第四，SOTIF 与信息安全</b>（没有故障时是否安全、被攻击时是否可控）。<br>
+          这四件事的验证，都比“代码覆盖率”更接近真实风险。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="mechanical">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">07 / Mechanical, Electrical, Chemical</div>
+          <h2>火灾、坠撞、沙尘：<br>三个“非飞行”的致命场景</h2>
+          <span class="sec-en">Crashworthiness, battery fire, environmental exposure, and human factors</span>
+        </div>
+
+        <p class="lede">飞行安全不只是“别掉下来”。对 X3-F，最危险的后果往往发生在地面或坠撞之后：<b>电池火灾、有毒烟气、撤离失败、第三方伤害</b>。这些问题的共同点是：它们不在巡航包线里，却在运行场景里。</p>
+
+        <div class="table-wrap">
+          <table style="min-width:940px">
+            <caption>表 19 · 机械/电气/化学/环境安全</caption>
+            <thead><tr><th>领域</th><th>危险机制</th><th>设计措施</th><th>验证 / 标准</th></tr></thead>
+            <tbody>
+              <tr><td><b>机械</b></td><td>折叠接头疲劳、复材分层、桨叶碰撞、起落架失效</td><td>损伤容限、疲劳寿命、检查可达性、桨叶间隙、落震吸能</td><td>静力/疲劳试验、落震试验、NDI、振动试验</td></tr>
+              <tr><td><b>电气</b></td><td>高压电弧、绝缘失效、接触器粘连、EMI/HIRF</td><td>绝缘监测、互锁、熔断、双总线、屏蔽/接地、服务断开</td><td>耐压/绝缘、DO-160G、HIRF、故障注入</td></tr>
+              <tr><td><b>化学</b></td><td>锂电热失控、有毒气体、火灾蔓延</td><td>热障、泄放、模块隔离、阻燃、消防接口、乘员防护</td><td>DO-311A、传播试验、坠撞后火灾试验、烟气毒性</td></tr>
+              <tr><td><b>环境</b></td><td>高温、沙尘、湿热、盐雾、雨、风</td><td>冷却、过滤、密封、防腐、降额、风限</td><td>DO-160G、环境舱、UAE 沙盒、海心沙运行</td></tr>
+              <tr><td><b>坠撞</b></td><td>垂直/水平冲击、座椅失效、撤离受阻、二次火灾</td><td>吸能结构、约束、应急出口、防火隔断、应急照明</td><td>4.0g/9.0g/3.0g/4.5g/1.5g 载荷、坠撞试验、撤离演示</td></tr>
+              <tr><td><b>人因</b></td><td>维修差错、地面人员误入、乘客干扰、空间定向障碍</td><td>防呆、双人复核、隔离区、告警、训练、检查单</td><td>人因试验、模拟器、运行审计、事件报告</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>热失控：不是“会不会”，而是“什么时候、能不能控制”</h3>
+        <p>锂电热失控是概率问题，不是“是否”问题。对 X3-F，真正需要证明的是三件事：<b>① 单电芯失效后，pack 是否能把热/火焰限制在局部；② 乘员舱是否保持可呼吸、可撤离；③ 坠撞/充电/高温等滥用场景是否被覆盖。</b> 这三件事，分别对应传播试验、烟气/消防试验、滥用试验。</p>
+        <p>“灭火”在锂电火灾里是一个误导性的词。锂电热失控会自供氧，靠隔绝氧气往往无效；有效的做法是<b>持续冷却、阻止传播、让气体定向排出</b>。对一架 880&nbsp;kg 的飞机，pack 的布置、泄放方向、乘员舱的隔离，比“灭火器选型”更重要。</p>
+
+        <h3>坠撞：120 m 的自由落体不是唯一场景</h3>
+        <p>如果完全失去推力，从 120 m 自由落体的接地速度约 48 m/s，远超人体承受极限；但多旋翼的失效通常不是“瞬间自由落体”，而是“可控/半可控下降”。即便如此，专用条件的应急着陆载荷——向前 9g、向下 4.5g、向上 4g、侧向 3g、向后 1.5g——仍然是生存性设计的核心。座椅、安全带、锚点、吸能结构、应急出口，必须在这个载荷下保持功能。</p>
+        <p>对双座、270° 座舱的布局，撤离是一个特别现实的问题：座舱盖/门的开启力、铰链、应急出口的可达性、外部救援的可操作性，都需要在“飞机侧翻/起火/乘员受伤”的场景下验证。专用条件要求应急出口“简单、易于操作、可从内外操作”，这不是一句形式要求。</p>
+
+        <h3>环境：阿联酋沙盒不是“市场活动”，是“环境试验”</h3>
+        <p>高温、沙尘、风沙对 X3-F 是三重考验：电池/电机的散热与降额、复材/密封件的老化、旋翼/传感器的污染。阿联酋沙盒的价值，正在于把这些“实验室里难以复现”的环境变成可采集的数据。但沙盒不是免费的：它要求企业承担更多的运行责任、应急准备和数据报告义务。对安全分析而言，沙盒数据应该被用来<b>修正包线、维修间隔和运行限制</b>，而不是只用于宣传。</p>
+
+        <h3>人因：最便宜的安全措施，最容易被忽略</h3>
+        <p>X3-F 是单飞行员、双座、单杆操纵、手动/自动混合。人因风险不是“飞行员技术不好”，而是<b>系统没有为人的局限设计</b>：告警太多、模式不清、操纵权限模糊、乘客干扰、检查单太长、维修时间太紧。最有效的措施往往很便宜：把告警分级、把模式状态做成独立指示、把检查单做成“不可跳过”的联锁、把维修关键步骤做成双人复核。</p>
+
+        <div class="note risk">
+          <span class="note-k">三个“非飞行”的致命场景</span>
+          <b>① 坠撞后电池起火</b>：冲击 → 内短路 → 热失控 → 烟气/火焰 → 撤离失败。<br>
+          <b>② 充电/储存火灾</b>：单电芯微短路 → 产气 → 点燃 → 机库/车库火灾。<br>
+          <b>③ 地面旋翼伤害</b>：人员误入 → 旋翼/桨叶 → 重伤。<br>
+          这三类场景的受害者往往不是乘员，而是地面人员/第三方；它们也最容易被“飞行性能”叙事掩盖。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="verification">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">08 / Verification</div>
+          <h2>没有试验的安全，只是观点</h2>
+          <span class="sec-en">V&amp;V pyramid, test matrix, and the evidence gap</span>
+        </div>
+
+        <p class="lede">安全论证的最后一步，是把“设计上应该安全”变成“证据上已经安全”。这需要一条从分析到试验、从部件到整机、从地面到运行的证据链。对 X3-F，最关键的证据不是“飞了多少架次”，而是<b>是否在边界条件下、失效条件下、滥用条件下验证过</b>。</p>
+
+        <h3>V&amp;V 金字塔</h3>
+        <div class="steps" style="grid-template-columns:repeat(6,1fr)">
+          <div class="step"><b>1</b><span>分析 / 仿真<br>FTA · STPA · CFD</span></div>
+          <div class="step"><b>2</b><span>部件试验<br>电池 · 锁 · 复材</span></div>
+          <div class="step"><b>3</b><span>台架 / HIL<br>飞控 · 配电 · 故障注入</span></div>
+          <div class="step"><b>4</b><span>地面整机<br>落震 · 振动 · 撤离</span></div>
+          <div class="step"><b>5</b><span>飞行试验<br>包线扩展 · 失效</span></div>
+          <div class="step"><b>6</b><span>运行试验<br>沙盒 · 场景 · 数据</span></div>
+        </div>
+
+        <div class="table-wrap">
+          <table style="min-width:980px">
+            <caption>表 20 · 关键安全验证矩阵</caption>
+            <thead><tr><th>验证项</th><th>对象</th><th>方法</th><th>要证明什么</th><th>公开证据</th></tr></thead>
+            <tbody>
+              <tr><td>结构静力/疲劳</td><td>机身、机臂、折叠接头</td><td>限制/极限载荷试验、疲劳循环、NDI</td><td>1.5 安全系数、疲劳寿命、检查间隔</td><td>未见公开</td></tr>
+              <tr><td>落震/坠撞</td><td>四点橇式起落架、座椅、约束</td><td>330 mm 落震、1.5 倍储备、4.0/9.0/3.0/4.5/1.5g</td><td>吸能、乘员保护、撤离</td><td>未见公开</td></tr>
+              <tr><td>电池传播</td><td>整包</td><td>单电芯热失控触发、气体/温度/火焰监测</td><td>不蔓延、不危及乘员</td><td>未见公开</td></tr>
+              <tr><td>电池滥用</td><td>整包</td><td>过充、过放、短路、针刺/挤压、高温</td><td>不起火/不爆炸/可控</td><td>未见公开</td></tr>
+              <tr><td>锁寿命/环境</td><td>机臂、桨叶、起落架锁</td><td>循环寿命、振动、冲击、沙尘、冰、误操作</td><td>不假锁、不空中解锁</td><td>未见公开</td></tr>
+              <tr><td>飞控 HIL/故障注入</td><td>FCC、传感器、配电</td><td>单点/多点失效、模式切换、传感器故障</td><td>单点不灾难、降级可控</td><td>未见公开</td></tr>
+              <tr><td>软件验证</td><td>飞控/自驾</td><td>需求追溯、结构覆盖、独立验证</td><td>符合分配保证等级</td><td>未见公开</td></tr>
+              <tr><td>HIRF/EMI</td><td>整机</td><td>DO-160G、HIRF 照射、闪电（如适用）</td><td>不丧失可控着陆</td><td>未见公开</td></tr>
+              <tr><td>环境鉴定</td><td>整机/部件</td><td>高温、低温、湿热、振动、沙尘、盐雾</td><td>包线内功能正常</td><td>沙盒运行数据待公开</td></tr>
+              <tr><td>飞行包线</td><td>整机</td><td>悬停、爬升、前飞、风、单发失效、应急着陆</td><td>性能/操纵/稳定性</td><td>演示有，包线数据未公开</td></tr>
+              <tr><td>人因/撤离</td><td>座舱、应急出口</td><td>模拟器、撤离演示、告警理解测试</td><td>飞行员/乘员可理解、可撤离</td><td>未见公开</td></tr>
+              <tr><td>运行试验</td><td>整机+场景</td><td>海心沙、UAE 沙盒、营地</td><td>真实环境可用性、维修性</td><td>部分公开</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>证据缺口：审查者最该问的 12 个问题</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 21 · 公开证据缺口与影响</caption>
+            <thead><tr><th>#</th><th>缺口</th><th>为什么重要</th><th>可接受的证据</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>电池包热失控传播试验</td><td>决定坠撞/充电后是否有时间撤离</td><td>整包触发试验、气体/温度/火焰数据、乘员舱隔离验证</td></tr>
+              <tr><td>2</td><td>锁机构寿命与误操作试验</td><td>决定“未锁定起飞/空中解锁”的概率</td><td>循环寿命、振动/冲击、沙尘/冰、故障注入、双通道传感验证</td></tr>
+              <tr><td>3</td><td>飞控单点失效分析与故障注入</td><td>专用条件的核心要求</td><td>FTA/FMEA、2oo2/2oo3 架构、HIL 故障注入、试飞</td></tr>
+              <tr><td>4</td><td>单发/相邻双发失效飞行试验</td><td>决定最大重量/高风下是否可控</td><td>不同重量/风/高度的失效试验、控制分配数据</td></tr>
+              <tr><td>5</td><td>应急着陆/坠撞试验</td><td>决定 9g/4.5g 下乘员能否存活、撤离</td><td>落震、坠撞、座椅/约束、撤离演示</td></tr>
+              <tr><td>6</td><td>HIRF/EMI 试验</td><td>决定强电磁环境下飞控是否失效</td><td>DO-160G 报告、HIRF 照射、功能恢复验证</td></tr>
+              <tr><td>7</td><td>软件保证证据</td><td>决定飞控软件的可信度</td><td>需求追溯、结构覆盖、独立验证、工具鉴定</td></tr>
+              <tr><td>8</td><td>噪声数据</td><td>决定社区接受度与起降场选址</td><td>悬停/飞越/进场噪声、频谱、距离衰减</td></tr>
+              <tr><td>9</td><td>真实机队小时数/事故率</td><td>决定运行安全论证的置信度</td><td>飞行小时、事件报告、维修记录、MTBF</td></tr>
+              <tr><td>10</td><td>维修/持续适航体系</td><td>决定“飞得久”是否安全</td><td>ICA、ALS、寿命件、培训、审核、备件</td></tr>
+              <tr><td>11</td><td>接口安全案例</td><td>分合/充电/人员伤害的标准空白</td><td>接口 FHA/STPA、联锁、隔离、人因、急停</td></tr>
+              <tr><td>12</td><td>运行安全案例（SMS）</td><td>决定场景运行是否可控</td><td>风险登记、应急程序、事件报告、安全绩效指标</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>怎么读企业的“试验声明”</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 22 · 六个容易混淆的表述</caption>
+            <thead><tr><th>看到的说法</th><th>它可能意味着</th><th>它不意味着</th></tr></thead>
+            <tbody>
+              <tr><td>“试飞 15,000 架次”</td><td>累计飞行经验丰富</td><td>符合性试飞、包线覆盖、载人商业运行</td></tr>
+              <tr><td>“完成载人飞行”</td><td>有人坐在机上飞过</td><td>载人商业运营许可、乘客安全目标</td></tr>
+              <tr><td>“批量试产下线”</td><td>产线能按节拍做出产品</td><td>量产一致性、PC、单机 AC</td></tr>
+              <tr><td>“订单 7,000 台”</td><td>需求信号/意向金</td><td>收入、转化率、交付承诺</td></tr>
+              <tr><td>“通过某国特许飞行”</td><td>在特定条件下允许试飞</td><td>型号认证、商业运营、适航互认</td></tr>
+              <tr><td>“TC 进入最后阶段”</td><td>审查接近完成</td><td>已颁证、已满足全部条款</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note">
+          <span class="note-k">验证的置信度</span>
+          安全案例的证据有三种：<b>分析</b>（FTA/STPA/仿真）、<b>试验</b>（部件/整机/飞行）、<b>相似性</b>（借用已有型号的经验）。对 X3-F 这种新构型、新接口、新运行场景，相似性证据最弱，试验证据最重要。用“别人飞了很多年”来证明“这架飞机安全”，在逻辑上是不成立的。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="operations">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">09 / Operational Safety</div>
+          <h2>安全不是一张证，<br>是一套持续运行的证据</h2>
+          <span class="sec-en">Operational limits, SMS, training, maintenance, and the safety case</span>
+        </div>
+
+        <p class="lede">即使设计、制造、试验都通过了，运行阶段仍然可以把安全“用坏”：超风速起飞、跳过检查单、电池带病运行、维修漏项、地面人员误入。运行安全论证（Step 8）要回答的是：<b>我们如何保证，在真实的人、真实的环境、真实的商业压力下，安全边界仍然有效？</b></p>
+
+        <h3>运行限制：把设计边界变成运行约束</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 23 · X3-F 的主要运行限制</caption>
+            <thead><tr><th>限制</th><th>数值 / 条件</th><th>运行含义</th></tr></thead>
+            <tbody>
+              <tr><td>运行类型</td><td>昼间目视（VFR）；私人娱乐/培训；不商业载客</td><td>夜间、仪表气象、商业载客均不在批准范围</td></tr>
+              <tr><td>高度</td><td>120 m AGL；2,500 m MSL</td><td>超高度需空域许可；注意障碍物与坠落能量</td></tr>
+              <tr><td>航程/航时</td><td>20 km；20 min</td><td>按最坏风/温度/老化修正；保留返场 reserve</td></tr>
+              <tr><td>速度</td><td>VNE 72 km/h</td><td>超速会导致结构/控制问题；包线保护应限制</td></tr>
+              <tr><td>风</td><td>0—8.74 m/s（17 kt），全方位</td><td>起降/悬停时尤其敏感；阵风/风切变需避开</td></tr>
+              <tr><td>重量/重心</td><td>最大起飞重量 880&nbsp;kg（适用上限 960 kg）；重心包线</td><td>乘客体重、行李、选装设备都影响重心</td></tr>
+              <tr><td>驾驶员</td><td>按局方要求的执照/型号训练</td><td>单飞行员；需应急程序、空间定向、风限训练</td></tr>
+              <tr><td>维修</td><td>按 ICA/ALS/飞行手册</td><td>锁、电池、复材、软件构型是重点</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>运行安全措施：从“人—机—环—管”四条线看</h3>
+        <div class="grid g2" style="margin:20px 0 8px">
+          <div class="card"><span class="tag">人 / Human</span><h4>飞行员与地面人员</h4><p>执照与型号训练；应急程序；风限/低电量/失能训练；乘客 briefing；地面人员旋翼区培训；维修人员双人复核；单飞行员 CRM（座舱资源管理）。</p></div>
+          <div class="card"><span class="tag">机 / Machine</span><h4>飞机与保障设备</h4><p>飞行前检查（锁、桨叶、电池、轮胎/橇、软件版本）；包线保护；地理围栏；电量告警；应急设备（灭火、急救、撤离）；数据记录。</p></div>
+          <div class="card"><span class="tag">环 / Environment</span><h4>场地与空域</h4><p>起降场净空/隔离区；气象 minima；空域/飞行计划；障碍物/人口密度；电磁环境；噪声/社区沟通；应急着陆区。</p></div>
+          <div class="card"><span class="tag">管 / Management</span><h4>组织与体系</h4><p>SMS（安全政策、风险登记、事件报告、安全绩效）；维修管理；训练记录；保险；应急响应；与局方/沙盒的接口。</p></div>
+        </div>
+
+        <h3>安全论证：GSN 把“主张”与“证据”连起来</h3>
+        <p>安全案例不是一本“证明我们很安全”的宣传册，而是一张<b>主张—证据</b>的推理图。下图用 GSN（Goal Structuring Notation）给出一个简化框架：顶层主张是“在批准包线内风险可接受且 ALARP”，下面拆成设计、单点、火灾、运行、维修、应急等子主张，每个子主张都要有可审计的证据。</p>
+
+        <figure class="figure">
+          <div class="fig-scroll">
+          <svg viewBox="0 0 1100 620" role="img" aria-label="X3-F 安全论证 GSN 图">
+            <rect x="0" y="0" width="1100" height="620" fill="#fbf9f4"/>
+            <text x="22" y="26" font-family="monospace" font-size="11" fill="#6f7e89" letter-spacing="1.2">GOAL STRUCTURING NOTATION / 简化安全论证</text>
+            <!-- top goal -->
+            <rect x="330" y="46" width="440" height="62" rx="4" fill="#0c2636"/>
+            <text x="550" y="70" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#fff">G1 · 在批准运行包线内，X3-F 的风险可接受且 ALARP</text>
+            <text x="550" y="91" text-anchor="middle" font-family="sans-serif" font-size="10" fill="rgba(255,255,255,.7)">Top claim · 需局方与运行人共同确认</text>
+            <!-- connectors -->
+            <path d="M550 108 L550 128 L150 128 L150 156" stroke="#0c2636" stroke-width="1.5" fill="none"/>
+            <path d="M550 128 L390 128 L390 156" stroke="#0c2636" stroke-width="1.5" fill="none"/>
+            <path d="M550 128 L630 128 L630 156" stroke="#0c2636" stroke-width="1.5" fill="none"/>
+            <path d="M550 128 L870 128 L870 156" stroke="#0c2636" stroke-width="1.5" fill="none"/>
+            <!-- sub goals -->
+            <rect x="40" y="156" width="220" height="64" rx="4" fill="#e8f1ed" stroke="#0e6b6b"/>
+            <text x="150" y="180" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#0e2a3a">G2 · 设计符合审定基础</text>
+            <text x="150" y="198" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#3b4a56">专用条件 · ASTM · 结构/动力/电池</text>
+
+            <rect x="280" y="156" width="220" height="64" rx="4" fill="#e8f1ed" stroke="#0e6b6b"/>
+            <text x="390" y="180" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#0e2a3a">G3 · 单点失效不导致灾难</text>
+            <text x="390" y="198" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#3b4a56">飞控 · 电池 · 配电 · 偏航 · 锁</text>
+
+            <rect x="520" y="156" width="220" height="64" rx="4" fill="#e8f1ed" stroke="#0e6b6b"/>
+            <text x="630" y="180" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#0e2a3a">G4 · 火灾/热失控不危及乘员</text>
+            <text x="630" y="198" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#3b4a56">传播 · 泄放 · 撤离 · 消防</text>
+
+            <rect x="760" y="156" width="220" height="64" rx="4" fill="#e8f1ed" stroke="#0e6b6b"/>
+            <text x="870" y="180" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="700" fill="#0e2a3a">G5 · 运行边界与人员可控</text>
+            <text x="870" y="198" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#3b4a56">SMS · 训练 · 维修 · 应急</text>
+
+            <!-- evidence rows -->
+            <g font-family="sans-serif">
+              <!-- G2 evidence -->
+              <path d="M150 220 L150 258" stroke="#6f7e89" stroke-width="1.2"/>
+              <rect x="40" y="258" width="220" height="52" rx="3" fill="#fff" stroke="#c7bda9"/>
+              <text x="150" y="278" text-anchor="middle" font-size="10.5" font-weight="600" fill="#17222b">E1 · 符合性矩阵 / MOC</text>
+              <text x="150" y="294" text-anchor="middle" font-size="9.5" fill="#6f7e89">条款—方法—报告</text>
+              <rect x="40" y="320" width="220" height="52" rx="3" fill="#fff" stroke="#c7bda9"/>
+              <text x="150" y="340" text-anchor="middle" font-size="10.5" font-weight="600" fill="#17222b">E2 · 结构/落震/环境试验</text>
+              <text x="150" y="356" text-anchor="middle" font-size="9.5" fill="#6f7e89">静力 · 疲劳 · DO-160G</text>
+              <path d="M150 310 L150 320" stroke="#6f7e89" stroke-width="1.2"/>
+
+              <!-- G3 evidence -->
+              <path d="M390 220 L390 258" stroke="#6f7e89" stroke-width="1.2"/>
+              <rect x="280" y="258" width="220" height="52" rx="3" fill="#fff" stroke="#c7bda9"/>
+              <text x="390" y="278" text-anchor="middle" font-size="10.5" font-weight="600" fill="#17222b">E3 · FTA / FMEA / CCA</text>
+              <text x="390" y="294" text-anchor="middle" font-size="9.5" fill="#6f7e89">单点 · 共因 · 概率分配</text>
+              <rect x="280" y="320" width="220" height="52" rx="3" fill="#fff" stroke="#c7bda9"/>
+              <text x="390" y="340" text-anchor="middle" font-size="10.5" font-weight="600" fill="#17222b">E4 · HIL / 故障注入 / 试飞</text>
+              <text x="390" y="356" text-anchor="middle" font-size="9.5" fill="#6f7e89">单发 · 传感器 · 配电</text>
+              <path d="M390 310 L390 320" stroke="#6f7e89" stroke-width="1.2"/>
+
+              <!-- G4 evidence -->
+              <path d="M630 220 L630 258" stroke="#6f7e89" stroke-width="1.2"/>
+              <rect x="520" y="258" width="220" height="52" rx="3" fill="#fff" stroke="#c7bda9"/>
+              <text x="630" y="278" text-anchor="middle" font-size="10.5" font-weight="600" fill="#17222b">E5 · 整包传播试验</text>
+              <text x="630" y="294" text-anchor="middle" font-size="9.5" fill="#6f7e89">单电芯触发 · 不蔓延</text>
+              <rect x="520" y="320" width="220" height="52" rx="3" fill="#fff" stroke="#c7bda9"/>
+              <text x="630" y="340" text-anchor="middle" font-size="10.5" font-weight="600" fill="#17222b">E6 · 坠撞/消防/撤离</text>
+              <text x="630" y="356" text-anchor="middle" font-size="9.5" fill="#6f7e89">9g/4.5g · 烟气 · 出口</text>
+              <path d="M630 310 L630 320" stroke="#6f7e89" stroke-width="1.2"/>
+
+              <!-- G5 evidence -->
+              <path d="M870 220 L870 258" stroke="#6f7e89" stroke-width="1.2"/>
+              <rect x="760" y="258" width="220" height="52" rx="3" fill="#fff" stroke="#c7bda9"/>
+              <text x="870" y="278" text-anchor="middle" font-size="10.5" font-weight="600" fill="#17222b">E7 · 飞行手册 / 训练</text>
+              <text x="870" y="294" text-anchor="middle" font-size="9.5" fill="#6f7e89">限制 · 程序 · 执照</text>
+              <rect x="760" y="320" width="220" height="52" rx="3" fill="#fff" stroke="#c7bda9"/>
+              <text x="870" y="340" text-anchor="middle" font-size="10.5" font-weight="600" fill="#17222b">E8 · SMS / 运行数据</text>
+              <text x="870" y="356" text-anchor="middle" font-size="9.5" fill="#6f7e89">事件 · 审计 · 绩效</text>
+              <path d="M870 310 L870 320" stroke="#6f7e89" stroke-width="1.2"/>
+            </g>
+
+            <!-- assumption / justification -->
+            <rect x="40" y="420" width="480" height="58" rx="3" fill="#f5ecdf" stroke="#b9772b"/>
+            <text x="60" y="442" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#8a5a1c">A1 · 运行假设</text>
+            <text x="60" y="460" font-family="sans-serif" font-size="10" fill="#3b4a56">昼间目视 · 120 m · 20 km · 17 kt · 私人娱乐/培训 · 无商业载客 · 受控场地</text>
+
+            <rect x="540" y="420" width="480" height="58" rx="3" fill="#f5ecdf" stroke="#b9772b"/>
+            <text x="560" y="442" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#8a5a1c">A2 · 证据假设</text>
+            <text x="560" y="460" font-family="sans-serif" font-size="10" fill="#3b4a56">试验报告真实完整 · 构型与交付一致 · 维修按 ICA 执行 · 数据可追溯</text>
+
+            <text x="550" y="530" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#6f7e89">GSN 的价值不在图，而在“每个 G 都能落到 E”；没有 E 的 G，只是口号。</text>
+            <text x="550" y="556" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#a83a2f">本文未获得 X3-F 的 E1—E8 实际报告，因此图中证据为“应具备”，不是“已具备”。</text>
+          </svg>
+          </div>
+          <figcaption><b>图 7 · 简化 GSN 安全论证。</b>顶层主张拆成设计、单点、火灾、运行四条子主张；每条子主张需要可审计的证据。本文能确认的是“要求存在”，不能确认的是“证据已闭合”。<span class="source">方法：GSN / SACM；图为本文构建。</span></figcaption>
+        </figure>
+
+        <h3>三种运行模式，三套安全案例</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 24 · 不同运行模式的安全论证深度</caption>
+            <thead><tr><th>模式</th><th>典型场景</th><th>安全案例重点</th><th>当前证据</th></tr></thead>
+            <tbody>
+              <tr><td><b>封闭场地演示</b></td><td>航展、品牌活动、试验场</td><td>隔离区、人员管控、消防、应急撤离、单机适航/特许飞行</td><td>有公开演示；细节未公开</td></tr>
+              <tr><td><b>私人娱乐/培训</b></td><td>营地、景区、私人土地、飞行学校</td><td>飞行员执照/训练、维修、空域、保险、运行限制、SMS</td><td>TC/AC 未完成；运行体系在建</td></tr>
+              <tr><td><b>商业载客</b></td><td>空中游览、短途接驳</td><td>更高安全目标、OC、SMS、保险、事故责任、公众接受</td><td>专用条件明确“不商业载客”；不成立</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>监管灰区：接口不属于任何一边</h3>
+        <p>X3-F 的分体式设计，把“车”和“飞机”分别送进了两套熟悉的监管体系：陆行体按汽车强制性标准申报公告认证，飞行体按 CCAR-21-R5 走 TC/PC/AC。但<b>接口</b>——自动分合、锁止、高压插拔、人员站位——既不完全属于汽车，也不完全属于航空。专用条件的 X3.513 条只覆盖飞行体在“车载情况”下的载荷，没有覆盖“人—车—机”接口的全部运行风险。</p>
+        <p>这不是 X3-F 独有的问题，而是所有“分体式/模块化”飞行汽车的通病。解决路径有三条：<b>①</b> 企业自建“接口安全案例”，把接口当作一个独立的系统来分析和验证；<b>②</b> 局方在专用条件/运行规章中增加接口条款；<b>③</b> 通过沙盒积累接口运行数据，反向推动标准。阿联酋沙盒的价值，正在于它允许在真实场景中暴露这些“标准还没写到”的问题。</p>
+
+        <div class="note warn">
+          <span class="note-k">运行安全的底线</span>
+          <b>如果运行边界只能靠“飞行员自觉”来遵守，它就不是安全措施。</b> 包线保护、地理围栏、起飞联锁、电量 reserve、气象限制，必须尽可能做成“系统强制”，而不是“手册建议”。对单飞行员、私人娱乐产品，这一点尤其重要——因为用户不是每天飞、也没有 Airline SOP 的纪律。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="safety-conclusion">
+  <div class="wrap">
+    <div class="layout">
+      <aside class="toc" aria-label="作业二目录">
+<p class="toc-title">Contents / 作业二</p>
+<a href="#recap">对象回顾</a>
+<a href="#safety-framework">00 安全分析框架</a>
+<a href="#functions">01 功能与场景</a>
+<a href="#hazards">02 危险与风险</a>
+<a href="#stpa">03 STPA</a>
+<a href="#safety-architecture">04 安全架构</a>
+<a href="#hardware">05 硬件安全</a>
+<a href="#software">06 软件与智能</a>
+<a href="#mechanical">07 机械/电气/化学</a>
+<a href="#verification">08 测试验证</a>
+<a href="#operations">09 运行安全论证</a>
+<a href="#safety-conclusion">10 安全结论</a>
+</aside>
+      <div class="content">
+        <div class="sec-head">
+          <div class="sec-num">10 / Conclusion</div>
+          <h2>五个风险，十个问题，<br>一个诚实的结论</h2>
+          <span class="sec-en">Top risks, recommendations, and the limits of the public evidence</span>
+        </div>
+
+        <p class="lede">安全分析的价值，不是给出“安全/不安全”的判决，而是把风险排序、把证据缺口说清楚、把下一步该做什么说明白。基于公开信息，本文认为 X3-F 的风险画像不是“技术不成熟”，而是<b>“单点未消除 + 接口标准缺失 + 运行边界依赖人”</b>。</p>
+
+        <h3>五个优先风险</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>表 25 · 风险排序与优先行动</caption>
+            <thead><tr><th>排序</th><th>风险</th><th>为什么优先</th><th>优先行动</th></tr></thead>
+            <tbody>
+              <tr><td><b>1</b></td><td>电池热失控 / 坠撞后火灾</td><td>后果灾难性、与坠撞/充电强耦合、BMS 无法阻止传播</td><td>整包传播试验、乘员舱隔离、泄放/消防、坠撞后完整性</td></tr>
+              <tr><td><b>2</b></td><td>折叠/锁定机构失效</td><td>未锁定起飞/空中解锁都是灾难性；传感器可能“假锁”</td><td>机械自锁 + 双通道传感 + 起飞联锁 + 寿命/环境试验</td></tr>
+              <tr><td><b>3</b></td><td>飞控/配电单点失效</td><td>专用条件明确要求“单点不灾难”；公开架构未知</td><td>2oo2/2oo3、独立电源、独立限制器、HIL 故障注入</td></tr>
+              <tr><td><b>4</b></td><td>运行边界突破 / 人为因素</td><td>单飞行员、私人娱乐、无 SOP 纪律；边界靠自觉就不可靠</td><td>包线保护、地理围栏、能量 reserve、训练、SMS、事件报告</td></tr>
+              <tr><td><b>5</b></td><td>接口/地面第三方伤害</td><td>分合夹伤、旋翼区、充电火灾；标准覆盖最薄</td><td>接口 FHA/STPA、物理隔离、急停、双人确认、消防</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>给四类主体的建议</h3>
+        <div class="grid g2" style="margin:20px 0 8px">
+          <div class="card card-accent"><span class="tag">制造商</span><h4>把“单点”做成设计红线</h4><p>在架构阶段就消除单点，而不是靠 FMEA 事后补；公开可审计的安全案例摘要；把接口当作独立系统；用沙盒数据修正包线和维修间隔；对“锁、电池、飞控、配电”做专项故障注入。</p></div>
+          <div class="card card-accent"><span class="tag">局方</span><h4>补上“接口”和“运行”两块标准</h4><p>专用条件已覆盖飞行体，但接口/分合/充电/地面人员仍缺条款；建议在 TC/PC 审查中要求“系统级安全案例”；对 LSA 运行建立与风险相称的 SMS/报告要求。</p></div>
+          <div class="card card-accent"><span class="tag">运营人</span><h4>不要用“演示”代替“运行”</h4><p>建立飞行前风险评估、气象/空域/场地三查、应急演练、事件报告；把“不能飞”的决策权交给安全负责人；对单飞行员设置疲劳/训练/复训门槛。</p></div>
+          <div class="card card-accent"><span class="tag">用户</span><h4>把“能飞”当成“高风险运动”</h4><p>接受训练、遵守风限/昼间/高度限制、不做超出包线的动作、不绕过告警；理解“私人娱乐”不等于“无条件飞行”；买保险、做飞行计划、告知家人/地面人员。</p></div>
+        </div>
+
+        <h3>安全成熟度评分</h3>
+        <div class="score" aria-label="安全成熟度评分">
+          <div class="score-row"><span>设计固有安全</span><span class="bar"><i style="width:60%"></i></span><span class="val">60</span></div>
+          <div class="score-row"><span>验证证据</span><span class="bar"><i style="width:50%"></i></span><span class="val">50</span></div>
+          <div class="score-row"><span>运行安全</span><span class="bar"><i style="width:55%"></i></span><span class="val">55</span></div>
+          <div class="score-row"><span>组织/管理</span><span class="bar"><i style="width:45%"></i></span><span class="val">45</span></div>
+          <div class="score-row"><span>透明度</span><span class="bar"><i style="width:40%"></i></span><span class="val">40</span></div>
+        </div>
+        <p class="table-note">评分为作者基于公开证据的判断（0—100），不是局方结论，也不是企业安全绩效。透明度低不等于不安全，只意味着外部无法验证。</p>
+
+        <div class="pull">
+          当前公开证据支持：在受控场地、有限包线、专业保障下的早期运行与演示。<br>不支持：常态化载人运输、商业载客、城市上空运行。
+          <small>Part II 结论 / 这不是否定产品，而是把“可被证据支持的运行范围”说清楚。</small>
+        </div>
+
+        <h3>如果我是审查者，我会问这十个问题</h3>
+        <ol style="padding-left:1.3em;line-height:1.9">
+          <li>单电芯热失控后，整包能否在 5 分钟内不蔓延，乘员舱是否保持可呼吸、可撤离？</li>
+          <li>锁销未到位但传感器显示“已锁定”时，起飞联锁是否仍然阻止起飞？</li>
+          <li>最大重量、17 kt 风、单发失效时，剩余五桨是否有足够的偏航/姿态控制余量？</li>
+          <li>飞控的两个通道是否独立供电、独立时钟、独立软件？共因失效如何排除？</li>
+          <li>包线保护是否可能阻止飞行员避障？超控权限和告警是否清晰？</li>
+          <li>应急着陆的 9g/4.5g 载荷下，座椅、约束、锚点、应急出口是否仍然可用？</li>
+          <li>分合/充电时，人员站在哪里？防夹、急停、双人确认是否独立于软件？</li>
+          <li>电池 SOC 在低温/老化/大电流下是否仍能保证 reserve？如何验证？</li>
+          <li>维修放行时，锁、软件构型、FOD 是否有独立于操作者的第二道确认？</li>
+          <li>运行边界（昼间/120 m/20 km/17 kt）是系统强制，还是手册建议？</li>
+        </ol>
+
+        <div class="note">
+          <span class="note-k">最后一句</span>
+          <b>X3-F 的安全，不是“它能不能飞”的问题，而是“它能不能在每一次飞行中，证明自己仍然在包线内、仍然有第二道防线、仍然能让人活着下来”的问题。</b> 对一件面向个人的低空装备，这比任何性能参数都更重要。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" id="method">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">Method / 方法</div>
+      <h2>我是怎么得到这些结论的</h2>
+      <span class="sec-en">Research design, source grading, and limitations</span>
+    </div>
+
+    <p class="lede">这份作业不是“把搜索到的内容拼起来”。它沿着课程讲的研究路径走了一遍：<b>问题界定 → 检索协议 → 来源分级 → 证据矩阵 → 工程/市场分析 → 敏感性 → 局限说明</b>。方法的价值不在于显得复杂，而在于让每个结论都能回到一个可检查的来源，或者明确标注为“我的估算”。</p>
+
+    <div class="grid g2" style="margin:26px 0 8px">
+      <div class="card"><span class="tag">Step 1</span><h4>问题界定</h4><p>对象限定为小鹏汇天「陆地航母」的飞行体 X3-F，重点分析其系统安全；技术、场景与市场背景见作业一。时间范围：2013 年至 2026-11-26。地域：中国为主，阿联酋/中东作为出海样本。</p></div>
+      <div class="card"><span class="tag">Step 2</span><h4>检索协议</h4><p>来源分五类：局方文件、企业官网/公告、权威媒体、行业报告/论文、标准文本。关键词覆盖：X3-F、陆地航母、分体式飞行汽车、LSA 专用条件、eVTOL 安全、STPA、DO-178C、DO-311A、低空经济。</p></div>
+      <div class="card"><span class="tag">Step 3</span><h4>来源分级</h4><p>A = 局方/官方文件；B = 企业公开披露；C = 权威媒体/行业报告；D = 本文估算/推理。关键数字至少两个来源交叉；企业口径与媒体口径冲突时，保留区间并注明。</p></div>
+      <div class="card"><span class="tag">Step 4</span><h4>证据矩阵</h4><p>把“判断—来源—能支持—不能支持”列成表（表 1）。这张表比正文更重要：它强迫作者区分“企业说了什么”和“证据能证明什么”。</p></div>
+      <div class="card"><span class="tag">Step 5</span><h4>分析与敏感性</h4><p>安全：FHA/STPA/FTA/GSN；技术/市场：作为风险背景，不重复作业一的调研。对关键假设（价格、交付量、失效概率）做敏感性，而不是给单点预测。</p></div>
+      <div class="card"><span class="tag">Step 6</span><h4>局限说明</h4><p>公开信息不足、TC 未颁、无设计数据、媒体口径冲突、市场估算不确定。所有“未公开”都明确标注，不用推测填空。</p></div>
+    </div>
+
+    <h3>检索与筛选记录</h3>
+    <div class="table-wrap">
+      <table>
+        <caption>表 26 · 主要检索路径</caption>
+        <thead><tr><th>来源类别</th><th>检索/筛选</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td>CAAC / 局方</td><td>X3-F 专用条件、TC/PC 受理、CCAR-21-R5</td><td>建立适航要求与取证状态基线</td></tr>
+          <tr><td>企业官方</td><td>小鹏汽车新闻、ARIDGE 官网、产品页</td><td>构型、参数、分合/补能、官方口径</td></tr>
+          <tr><td>权威媒体</td><td>新华社、央视网、证券时报、上海证券报、中国汽车报</td><td>试产、交付、TC 状态、海外沙盒</td></tr>
+          <tr><td>行业报告/论文</td><td>《飞行汽车发展报告 2.0》、IEEE Access 综述、eVTOL News</td><td>产业框架、竞品参数、技术趋势</td></tr>
+          <tr><td>标准</td><td>ARP4754A/4761A、DO-178C/254/160G/311A、ISO 26262/21448、ASTM F2840/F2506</td><td>安全分析与验证方法</td></tr>
+          <tr><td>图片</td><td>ARIDGE 官网产品图</td><td>仅用于课程学习，版权归原作者</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>AI 使用记录</h3>
+    <div class="table-wrap">
+      <table>
+        <caption>表 27 · AI 工具与人工分工</caption>
+        <thead><tr><th>环节</th><th>AI 做了什么</th><th>人工做了什么</th></tr></thead>
+        <tbody>
+          <tr><td>检索</td><td>用 web search/fetch 找公开来源、抓取正文、提取 PDF 文本</td><td>确定选题、判断来源可信度、剔除营销/二手转述</td></tr>
+          <tr><td>分析</td><td>整理时间线、竞品表、市场漏斗、FHA/STPA/FTA 草稿</td><td>确定分析框架、取舍结论、核对关键数字与逻辑</td></tr>
+          <tr><td>表达</td><td>生成网页结构、CSS/SVG 图表、文字初稿</td><td>确定叙事、改写语气、检查事实与引用</td></tr>
+          <tr><td>代码</td><td>HTML/CSS/JS、Python 提取/图片处理</td><td>测试页面、修复布局、确认离线可用</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">AI 没有接触任何非公开设计数据；所有估算均标注 D 级；所有引用均来自公开渠道。AI 可能产生错误或遗漏，作者对最终内容负责。</p>
+
+    <h3>局限与未决问题</h3>
+    <ul>
+      <li><b>适航状态是动态的。</b> 本文以 2026-11-26 为证据截止；TC/PC/AC 的后续进展会改变结论。</li>
+      <li><b>没有企业设计数据。</b> 电池能量密度、飞控架构、锁机构、FTA/FMEA、试飞包线均未公开；本文的“候选架构”是审查框架，不是实际方案。</li>
+      <li><b>媒体口径存在冲突。</b> 订单量出现 3,000+/4,000+/7,000+ 三种口径；最大起飞重量出现 880/960 kg 两个数字（背景值 vs 适用上限）；航程/航时的定义（是否含 reserve）也未统一。本文保留区间并注明。</li>
+      <li><b>市场估算是量级判断。</b> TAM/SAM/SOM、成本结构、单位经济性均为教学估算，不是企业财务预测。</li>
+      <li><b>FTA 参数是假设。</b> 失效概率用于展示“单点主导”的结构，不是 X3-F 的真实风险值。</li>
+      <li><b>没有事故/运行数据。</b> 真实机队的故障率、维修记录、事件报告未公开，运行安全论证的置信度有限。</li>
+    </ul>
+
+    <div class="note">
+      <span class="note-k">如果还有一个月</span>
+      我会做四件事：<b>①</b> 用公开专利/供应商信息还原飞控与锁机构的可能架构；<b>②</b> 做一次电池 pack 热失控的简化仿真，验证传播时间与泄放路径；<b>③</b> 用飞行模拟器复现“单发失效 + 高风 + 最大重量”的操控边界；<b>④</b> 访谈一位审定/运行专家，校准“比例安全”的目标与证据要求。
+    </div>
+  </div>
+</section>
+<section class="section" id="references">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">References / 参考文献</div>
+      <h2>来源与延伸阅读</h2>
+      <span class="sec-en">Sources, standards, and further reading</span>
+    </div>
+
+    <div class="grid g2" style="align-items:start">
+      <div>
+        <h3 style="margin-top:0">局方 / 企业 / 媒体</h3>
+        <ol class="refs">
+          <li>中国民用航空局. X3-F 型航空器专用条件征求意见稿[EB/OL]. 2025-03-18. <a href="https://app.caac.gov.cn/HDJL/YJZJ/202503/P020250318503054424381.docx">caac.gov.cn</a></li>
+          <li>中国民用航空局. 关于就 X3-F 型航空器专用条件征求意见的函[EB/OL]. 2025-03-18. <a href="http://app.caac.gov.cn/PHONE/HDJL/YJZJ/202503/t20250318_226976.html">caac.gov.cn</a></li>
+          <li>小鹏汽车. 小鹏汇天“陆地航母”飞行体型号合格证（TC）申请获局方受理[EB/OL]. 2024-03-25. <a href="https://www.xiaopeng.com/news/company_news/5271.html">xiaopeng.com</a></li>
+          <li>上海证券报. “陆地航母”，新进展[EB/OL]. 2025-05-09. <a href="https://k.sina.cn/article_1905628462_7195952e01901mni8.html">sina.cn</a></li>
+          <li>证券时报. 何小鹏：全球首张有人驾驶 eVTOL TC 认证进入最后阶段[EB/OL]. 2026-11-25. <a href="https://www.stcn.com/article/detail/4352938.html">stcn.com</a></li>
+          <li>新华社. 投入阿联酋低空示范区的首架飞行汽车在广州下线[EB/OL]. 2026-10-22. <a href="https://www.news.cn/auto/20261022/d9d43baca94847ceac2eeff9b83de03d/c.html">news.cn</a></li>
+          <li>央视网. 小鹏汇天飞行汽车批量试产下线 开启低空飞行场景探索[EB/OL]. 2026-03-06. <a href="https://auto.cctv.com/2026/03/06/ARTIEj4XLHzhANuulx3885Zu260306.shtml">cctv.com</a></li>
+          <li>中国汽车报. 沙盒为桥，飞行汽车飞向海外[EB/OL]. 2026-11-10. <a href="http://www.cnautonews.com/shendu/2026/11/10/detail_20261110394701.html">cnautonews.com</a></li>
+          <li>民用航空资讯网. 小鹏宣布将在今年实现首款飞行汽车量产，目前已收获超 7000 个订单[EB/OL]. 2026-07-17. <a href="https://www.ccaonline.cn/hqtx/1214351.html">ccaonline.cn</a></li>
+          <li>第一电动网. 阿联酋酋长亲赴广州提车 小鹏飞行汽车斩获中东 600 台订单[EB/OL]. 2026-10-21. <a href="https://m.d1ev.com/newsflash/314078">d1ev.com</a>（AI 辅助生成，仅作交叉参考）</li>
+          <li>中关村在线. 小鹏汇天陆地航母新增三色，2026 年量产交付[EB/OL]. 2026-01-30. <a href="https://auto.zol.com.cn/1126/11266559.html">zol.com.cn</a></li>
+          <li>ARIDGE. Land Aircraft Carrier[EB/OL]. <a href="https://www.aridge.com/x3">aridge.com/x3</a></li>
+          <li>ARIDGE. Freedom to Fly[EB/OL]. <a href="https://www.aridge.com">aridge.com</a></li>
+          <li>EHang. EH216-S 城市空中交通载人级自动驾驶航空器[EB/OL]. <a href="https://www.ehang.com/cn/ehang216s/">ehang.com</a></li>
+          <li>eVTOL News. Joby Aviation S4 (production prototype)[EB/OL]. <a href="https://evtol.news/joby-aviation-s4-production-prototype">evtol.news</a></li>
+        </ol>
+      </div>
+
+      <div>
+        <h3 style="margin-top:0">标准 / 论文 / 报告</h3>
+        <ol class="refs" start="16">
+          <li>中国汽车工程学会. 飞行汽车发展报告 2.0：迈向空地一体交通新时代[R]. 2026.</li>
+          <li>PAN G, ALOUINI M-S. Flying Car Transportation System: Advances, Techniques, and Challenges[J]. IEEE Access, 2021, 9: 24586-24603.</li>
+          <li>SAE International. ARP4754A: Guidelines for Development of Civil Aircraft and Systems[S]. 2010.</li>
+          <li>SAE International. ARP4761A: Guidelines and Methods for Conducting the Safety Assessment Process on Civil Aircraft, Systems, and Equipment[S]. 2023.</li>
+          <li>RTCA. DO-178C: Software Considerations in Airborne Systems and Equipment Certification[S]. 2011.</li>
+          <li>RTCA. DO-254: Design Assurance Guidance for Airborne Electronic Hardware[S]. 2000.</li>
+          <li>RTCA. DO-160G: Environmental Conditions and Test Procedures for Airborne Equipment[S]. 2010.</li>
+          <li>RTCA. DO-311A: Minimum Operational Performance Standards for Rechargeable Lithium Batteries and Battery Systems[S]. 2017.</li>
+          <li>RTCA. DO-326A / DO-356A: Airworthiness Security Process Specification / Methods for Airworthiness Security[S].</li>
+          <li>ISO. ISO 26262:2018 Road Vehicles — Functional Safety[S]. 2018.</li>
+          <li>ISO. ISO 21448:2022 Road Vehicles — Safety of the Intended Functionality[S]. 2022.</li>
+          <li>ISO/SAE. ISO/SAE 21434:2021 Road Vehicles — Cybersecurity Engineering[S]. 2021.</li>
+          <li>EASA. Special Condition for VTOL and Means of Compliance (SC-VTOL)[S]. 2019.</li>
+          <li>FAA. Integration of Powered-Lift: Pilot Certification and Operations[S]. 2024.</li>
+          <li>LEVESON N, THOMAS J. STPA Handbook[Z]. 2018.</li>
+          <li>GSN Community. Goal Structuring Notation Community Standard, Version 3[Z]. 2021.</li>
+          <li>ASTM. F2840-14(2023): Standard Practice for Design and Manufacture of Electric Propulsion Units for Light Sport Aircraft[S].</li>
+          <li>ASTM. F2506-22: Standard Specification for Design and Testing of Light Sport Aircraft Propellers[S].</li>
+          <li>GB 38031-2020. 电动汽车用动力蓄电池安全要求[S].</li>
+          <li>ICAO. Annex 19: Safety Management[S].</li>
+        </ol>
+      </div>
+    </div>
+
+    <h3>图片与版权</h3>
+    <p class="small muted">页面使用的「陆地航母」产品图来自 ARIDGE（小鹏汇天）官网，版权归广东汇天航空航天科技有限公司所有，仅用于课程学习与非商业研究，引用时请保留来源。页面中的系统架构图、STPA 控制结构、故障树、GSN、风险矩阵、散点图等均由本文作者绘制，可自由引用但请注明出处。</p>
+
+    <h3>数据与假设</h3>
+    <div class="table-wrap">
+      <table>
+        <caption>表 28 · 主要估算假设</caption>
+        <thead><tr><th>项目</th><th>假设</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td>年交付量</td><td>300 / 1,000 / 3,000 台</td><td>三情景收入测算，不是预测</td></tr>
+          <tr><td>单价</td><td>200 万元（官方预售价上限）</td><td>收入 = 交付 × 单价</td></tr>
+          <tr><td>毛利率</td><td>20—35%</td><td>行业量级假设，不是企业数据</td></tr>
+          <tr><td>使用年限</td><td>10 年直线折旧，无残值</td><td>单位架次折旧</td></tr>
+          <tr><td>年架次</td><td>300—900 架次</td><td>单位经济性</td></tr>
+          <tr><td>FTA 失效率</td><td>见表 16 / 图 6 注</td><td>展示“单点主导”的结构，不是 QRA</td></tr>
+          <tr><td>安全目标</td><td>灾难性 ≤10⁻⁶/FH；总体 ≤10⁻⁵/FH</td><td>讨论用目标，需与局方协商</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<section class="section tight" id="appendix">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-num">Appendix / 附录</div>
+      <h2>缩略语与更新记录</h2>
+      <span class="sec-en">Abbreviations and changelog</span>
+    </div>
+
+    <div class="grid g2" style="align-items:start">
+      <div class="table-wrap" style="margin-top:0">
+        <table style="min-width:0">
+          <caption>缩略语</caption>
+          <thead><tr><th>缩写</th><th>含义</th></tr></thead>
+          <tbody>
+            <tr><td>AC</td><td>Airworthiness Certificate，单机适航证</td></tr>
+            <tr><td>AGL</td><td>Above Ground Level，离地高度</td></tr>
+            <tr><td>BMS</td><td>Battery Management System，电池管理系统</td></tr>
+            <tr><td>CCA</td><td>Common Cause Analysis，共因分析</td></tr>
+            <tr><td>DAL</td><td>Development Assurance Level，开发保证等级</td></tr>
+            <tr><td>DEP</td><td>Distributed Electric Propulsion，分布式电推进</td></tr>
+            <tr><td>ESC</td><td>Electronic Speed Controller，电子调速器</td></tr>
+            <tr><td>FHA</td><td>Functional Hazard Assessment，功能危险分析</td></tr>
+            <tr><td>FTA</td><td>Fault Tree Analysis，故障树分析</td></tr>
+            <tr><td>GSN</td><td>Goal Structuring Notation，目标结构化表示</td></tr>
+            <tr><td>HIRF</td><td>High Intensity Radiated Fields，高强辐射场</td></tr>
+            <tr><td>LSA</td><td>Light Sport Aircraft，轻型运动航空器</td></tr>
+            <tr><td>MTOW</td><td>Maximum Take-Off Weight，最大起飞重量</td></tr>
+            <tr><td>ODC</td><td>Operational Design Condition，运行设计条件</td></tr>
+            <tr><td>PC</td><td>Production Certificate，生产许可证</td></tr>
+            <tr><td>PDU</td><td>Power Distribution Unit，配电单元</td></tr>
+            <tr><td>PSSA/SSA</td><td>Preliminary/System Safety Assessment，初步/系统安全评估</td></tr>
+            <tr><td>STPA</td><td>System-Theoretic Process Analysis，系统理论过程分析</td></tr>
+            <tr><td>TC</td><td>Type Certificate，型号合格证</td></tr>
+            <tr><td>VNE</td><td>Never Exceed Speed，不可超越速度</td></tr>
+            <tr><td>VFR</td><td>Visual Flight Rules，目视飞行规则</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <span class="tag">Changelog</span>
+          <h4>v1.0 · 2026-11-26</h4>
+          <p>首次发布。证据截止 2026-11-26 14:30 CST。覆盖作业二（安全分析）。</p>
+          <p class="small muted">后续更新建议：TC/PC/AC 颁证、首批用户交付、电池/锁/飞控试验公开、阿联酋沙盒运行数据、A868 进展。</p>
+        </div>
+        <div class="card">
+          <span class="tag">使用说明</span>
+          <h4>如何引用本页</h4>
+          <p>迟凯. 安全，是证明出来的：小鹏汇天 X3-F 的系统安全分析（作业二）[EB/OL]. 2026-11-26. GitHub Pages.</p>
+          <p class="small muted">本页为静态单文件，根目录 <span class="mono">index.html</span>，可直接部署到 GitHub Pages。图片版权归 ARIDGE；图表与文字版权归作者。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section><footer>
+  <div class="wrap">
+    <div class="f-grid">
+      <div>
+        <b>安全，是证明出来的</b>
+        <p>小鹏汇天 X3-F 的全方位安全分析：FHA、STPA、FTA 与运行安全论证。课程作业 02，飞行汽车技术基础，2026。</p>
+        <p class="small">作者：迟凯 · 吉林大学<br>证据截止：2026-11-26 14:30 CST</p>
+      </div>
+      <div>
+        <b>章节</b>
+        <p><a href="#part2">作业二 · 系统安全分析</a><br>
+        <a href="#method">方法 / AI 使用记录</a><br>
+        <a href="#references">参考文献</a><br>
+        <a href="report.pdf">PDF 打印版</a></p>
+      </div>
+      <div>
+        <b>声明</b>
+        <p class="small">本页为课程学习与研究用途，不构成适航审定意见、投资建议或购买建议。企业名称、产品名称、图片版权归各自权利人所有。引用请注明来源。</p>
+      </div>
+    </div>
+    <div class="fine">
+      <span>© 2026 迟凯 · 吉林大学 · Fundamentals of Flying Vehicle Technology</span>
+      <span>Course Assignment 02 · Static single-file report</span>
+    </div>
+  </div>
+</footer>
+<button class="backtop" id="backtop" aria-label="返回顶部">↑</button>
+
+<script>
+(function(){
+  const progress = document.getElementById('progress');
+  const backtop = document.getElementById('backtop');
+  const tocLinks = Array.from(document.querySelectorAll('.toc a[href^="#"]'));
+  const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+
+  function onScroll(){
+    const h = document.documentElement;
+    const max = h.scrollHeight - h.clientHeight;
+    const y = h.scrollTop || document.body.scrollTop;
+    progress.style.width = (max > 0 ? (y / max * 100) : 0) + '%';
+    backtop.classList.toggle('show', y > 900);
+    let active = null;
+    for (const s of sections){
+      if (s.getBoundingClientRect().top <= 140) active = s;
+    }
+    tocLinks.forEach(a => a.classList.toggle('active', active && a.getAttribute('href') === '#' + active.id));
+  }
+  document.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', onScroll);
+  onScroll();
+  backtop.addEventListener('click', () => window.scrollTo({top:0, behavior:'smooth'}));
+
+  // testing / deep-link helper: ?y=1200 scrolls to a pixel offset
+  const yParam = new URLSearchParams(location.search).get('y');
+  if (yParam) {
+    document.documentElement.style.scrollBehavior = 'auto';
+    setTimeout(() => window.scrollTo(0, parseInt(yParam, 10) || 0), 150);
+  }
+
+  // Hazard filter
+  document.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const group = btn.closest('[data-filter-group]');
+      group.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      const f = btn.dataset.filter;
+      document.querySelectorAll('[data-hazard]').forEach(row => {
+        row.style.display = (f === 'all' || row.dataset.hazard === f) ? '' : 'none';
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
